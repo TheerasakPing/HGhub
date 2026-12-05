@@ -91,8 +91,9 @@ fn find_trusted_id_by_key<'a>(keys: &'a [(&'a str, &'a str)], pub_b64url: &str) 
         .map(|(id, _)| *id)
 }
 
-/// Verify package integrity and apply the user's explicit untrusted-source policy.
-/// A self-signature proves package integrity, not publisher identity.
+/// Test-only convenience wrapper for the empty built-in trust store.
+/// Production imports must use `verify_package_with_trusted_keys` so user-pinned keys apply.
+#[cfg(test)]
 pub fn verify_package(pkg: &SourcePackage, allow_untrusted: bool) -> Result<SignatureInfo, String> {
     verify_package_with_keys(pkg, allow_untrusted, TRUSTED_KEYS)
 }
