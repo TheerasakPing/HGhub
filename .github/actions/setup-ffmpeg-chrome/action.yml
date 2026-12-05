@@ -1,5 +1,5 @@
 name: Setup FFmpeg and Chrome
-description: Resolve pre-installed FFmpeg (or install from cached mirror .deb) and Chrome/Chromium for browser playback and TV tests.
+description: Resolve pre-installed FFmpeg (or install from cached Ubuntu .deb) and Chrome/Chromium for browser playback and TV tests.
 
 inputs:
   with-ffmpeg:
@@ -20,18 +20,11 @@ runs:
     - name: Resolve pre-installed FFmpeg & Chrome
       shell: bash
       run: |
-        install_ffmpeg_from_mirror() {
+        install_ffmpeg_from_apt() {
           mkdir -p ~/apt-ffmpeg-debs
-          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name 'ubuntu.sources' -delete
-          printf 'https://mirrors.tuna.tsinghua.edu.cn/ubuntu/\n' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i -E 's|^URIs:.*|URIs: https://mirrors.tuna.tsinghua.edu.cn/ubuntu/|g' /etc/apt/sources.list.d/ubuntu.sources
-          fi
-          if [ -f /etc/apt/sources.list ]; then
-            sudo sed -i -E 's|https?://[^/[:space:]]+/ubuntu/?|https://mirrors.tuna.tsinghua.edu.cn/ubuntu/|g' /etc/apt/sources.list
-          fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Dir::Cache::archives="$HOME/apt-ffmpeg-debs" -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
+          # Keep GitHub-hosted runner repositories; a regional mirror can be unreachable.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root -o Dir::Cache::archives="$HOME/apt-ffmpeg-debs" -o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
             install -y --no-install-recommends ffmpeg
           sudo rm -rf ~/apt-ffmpeg-debs/lock ~/apt-ffmpeg-debs/partial 2>/dev/null || true
           sudo chown -R "$USER:$USER" ~/apt-ffmpeg-debs
@@ -42,10 +35,10 @@ runs:
             if ! (sudo DEBIAN_FRONTEND=noninteractive dpkg --unpack ~/apt-ffmpeg-debs/*.deb && sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a); then
               sudo DEBIAN_FRONTEND=noninteractive apt-get -f install -y || true
               rm -rf ~/apt-ffmpeg-debs/*
-              install_ffmpeg_from_mirror
+              install_ffmpeg_from_apt
             fi
           else
-            install_ffmpeg_from_mirror
+            install_ffmpeg_from_apt
           fi
         fi
         if [ -x /usr/bin/google-chrome ]; then
