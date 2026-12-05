@@ -17,7 +17,8 @@
 - 界面多语言：[`src/shared/i18n/index.ts`](../../src/shared/i18n/index.ts) 的 `Locale`、`DEFAULT_LOCALE`（`zh-CN`）、
   `LOCALE_OPTIONS`、`tr()`、`N_()`、`initLocale()`、`setLocale()`、`useLocale()`；按需加载词典
   [`src/shared/i18n/locales/zh-TW.ts`](../../src/shared/i18n/locales/zh-TW.ts)、
-  [`src/shared/i18n/locales/en.ts`](../../src/shared/i18n/locales/en.ts)；词典与占位符校验
+  [`src/shared/i18n/locales/en.ts`](../../src/shared/i18n/locales/en.ts)、
+  [`src/shared/i18n/locales/th.ts`](../../src/shared/i18n/locales/th.ts)；词典与占位符校验
   [`scripts/check-i18n.mjs`](../../scripts/check-i18n.mjs) 及浏览器切换/持久化回归
   [`scripts/test-i18n.mjs`](../../scripts/test-i18n.mjs)。
 - 内容偏好：[`src/shared/model/contentPreferences.ts`](../../src/shared/model/contentPreferences.ts) 的
@@ -66,7 +67,7 @@
 | `hghubx_app_v1` | `hghub_app_v1` | 游客偏好、喜欢（`likes`/`postLikes`/`likeEpisodes`）、收藏（视频/`postFavs`）、关注、观看记录（含 `localHistory`）、收藏已知集数基线（`favEpCounts`）、搜索历史、音量（桌面端使用；移动端 `<video>` 固定 1.0 软件增益并走 `muted`）、`muted`、`muteOnStartup`、`swipeEp`、`preferHevc`、`balanceVolume`、`fsIdleSecs`、`idleControlsTransparency`、`startupTab`、`ambientGlow`、画面增强和强度（`enhanceMode`／`enhanceStrength`）、`skipIntroSecs`、`skipOutroSecs`、`holdSlowEnabled`（旧版慢放偏好，仅保留兼容）、`oledGuard`、`hiddenPlaybackButtons`（全移动端画面控件隐藏列表，默认空，`settings` 强制过滤不可隐藏） |
 | `hghubx_swipe_ep_v2` | `hghub_swipe_ep_v2` | 上下划切集的一次性迁移标记 |
 | `hghubx_theme` | `hghub_theme` | `light`/`dark`/`system` |
-| `hghubx_locale` | — | 界面语言偏好（`zh-CN`/`zh-TW`/`en`，默认 `zh-CN`） |
+| `hghubx_locale` | — | 界面语言偏好（`zh-CN`/`zh-TW`/`en`/`th`，默认 `zh-CN`） |
 | `hghubx_haptic_v1` | — | 移动端按键与手势震动反馈强度（`off`/`light`/`medium`/`strong`，默认 `medium`） |
 | `hghubx_home_pages_v1` | — | 首页默认流与置顶标签按源记录的已知总页数（供跨页随机采样使用；原值损坏时保留不覆盖） |
 | `hghubx_tags_cache_v1` | — | 全部标签页按 `${sourceId}:${lineEpoch}` 缓存的已过滤非空标签目录（点击刷新强制重探；原值损坏时保留不覆盖） |
@@ -111,9 +112,9 @@
    `hiddenPlaybackButtons` 保存全移动端（Android、iOS 与非 PC HarmonyOS）隐藏的画面按钮 ID（[`playbackControls.ts`](../../src/shared/model/playbackControls.ts)），读取与写入时均经 `normalizeHiddenPlaybackButtons` 过滤无效 ID 并强制剔除常驻不可隐藏的 `settings`（「更多」）。旧版本遗留的 `playbackWheel*` 轮盘配置键在 `loadPersist()` 升级读取时静默剥离，不影响其他用户数据与偏好。
 3. 主题偏好单独存 `STORAGE_KEYS.theme`（`light`/`dark`/`system`）。启动时先应用已保存主题，
    再根据 `prefers-color-scheme` 解析 `system`；解析结果不覆盖偏好本身。写主题失败只忽略，
-   不阻塞界面。界面语言单独存 `STORAGE_KEYS.locale`（`zh-CN`/`zh-TW`/`en`），未保存或词典加载失败时
-   回退默认 `zh-CN`（不跟随系统语言）；切换到 `zh-TW` 或 `en` 时先按需加载对应词典 chunk，成功后才写
-   `localStorage`、同步 `<html lang>` 并触发界面重绘。标准版与 TV 端默认统一使用纯系统字体栈（`system-ui, -apple-system, BlinkMacSystemFont, sans-serif` 及 Emoji 回退），不再提供独立的「使用系统字体」开关；历史遗留的 `hghubx_system_font` 键不再读写。
+   不阻塞界面。界面语言单独存 `STORAGE_KEYS.locale`（`zh-CN`/`zh-TW`/`en`/`th`），未保存或词典加载失败时
+   回退默认 `zh-CN`（不跟随系统语言）；切换到 `zh-TW`、`en` 或 `th` 时先按需加载对应词典 chunk，成功后才写
+   `localStorage`、同步 `<html lang>` 并触发界面重绘。标准版移动端首次打开设置时默认展开「通用」分组以显示语言选择；桌面端与后续手动折叠状态保持原行为。标准版与 TV 端默认统一使用纯系统字体栈（`system-ui, -apple-system, BlinkMacSystemFont, sans-serif` 及 Emoji 回退），不再提供独立的「使用系统字体」开关；历史遗留的 `hghubx_system_font` 键不再读写。
 4. 内容偏好存在 `CONTENT_PREFERENCES_KEY`，结构是
    `{blockedTags, pinnedTags, paused, hideUntagged}`。`normalizeTag()` 只做 trim、压缩空白和小写化，
    不做模糊匹配；屏蔽标签最多 200 个、置顶标签最多 24 个、单个标签 64 字符。读取失败/JSON 损坏 → 全空偏好；写入失败 →

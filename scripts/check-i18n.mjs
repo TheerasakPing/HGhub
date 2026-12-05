@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verify that all tr()/N_() UI strings across standard and TV editions exist in zh-TW and en dictionaries,
+// Verify that all tr()/N_() UI strings across standard and TV editions exist in zh-TW, en, and th dictionaries,
 // with no missing/unused keys and matching {0}/{1} placeholder sets.
 import fs from "node:fs";
 import path from "node:path";
@@ -87,6 +87,7 @@ let failed = false;
 for (const [name, rel] of [
   ["zh-TW", "src/shared/i18n/locales/zh-TW.ts"],
   ["en", "src/shared/i18n/locales/en.ts"],
+  ["th", "src/shared/i18n/locales/th.ts"],
 ]) {
   const dict = loadDict(rel);
   const missing = keys.filter((k) => !dict.has(k) || !dict.get(k));
@@ -102,4 +103,4 @@ for (const [name, rel] of [
 }
 
 if (failed) process.exit(1);
-console.log(`i18n: ok ${keys.length} keys verified across zh-TW and en`);
+console.log(`i18n: ok ${keys.length} keys verified across zh-TW, en, and th`);

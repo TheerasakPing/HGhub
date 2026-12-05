@@ -3,9 +3,9 @@ import { readStorage, STORAGE_KEYS } from "../storage/storage";
 
 /**
  * 界面语言。源语言是简体中文：`tr("简体原文")` 以原文为键，简体不需要词典；
- * 繁体与英文词典在切换到对应语言时才按需加载（独立 chunk）。
+ * 繁体、英文与泰文词典在切换到对应语言时才按需加载（独立 chunk）。
  */
-export type Locale = "zh-CN" | "zh-TW" | "en";
+export type Locale = "zh-CN" | "zh-TW" | "en" | "th";
 
 export const DEFAULT_LOCALE: Locale = "zh-CN";
 
@@ -14,6 +14,7 @@ export const LOCALE_OPTIONS: readonly { id: Locale; label: string; htmlLang: str
   { id: "zh-CN", label: "简体中文", htmlLang: "zh-CN" },
   { id: "zh-TW", label: "繁體中文", htmlLang: "zh-Hant" },
   { id: "en", label: "English", htmlLang: "en" },
+  { id: "th", label: "ไทย", htmlLang: "th" },
 ];
 
 type Dictionary = Record<string, string>;
@@ -25,10 +26,11 @@ const listeners = new Set<() => void>();
 const loaders: Record<Exclude<Locale, "zh-CN">, () => Promise<{ default: Dictionary }>> = {
   "zh-TW": () => import("./locales/zh-TW"),
   en: () => import("./locales/en"),
+  th: () => import("./locales/th"),
 };
 
 export function isLocale(value: unknown): value is Locale {
-  return value === "zh-CN" || value === "zh-TW" || value === "en";
+  return value === "zh-CN" || value === "zh-TW" || value === "en" || value === "th";
 }
 
 /** 已保存的语言；没有保存过一律是简体中文（不跟随系统语言）。 */

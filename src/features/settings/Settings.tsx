@@ -90,7 +90,10 @@ export default function Settings({ onBack, initialSection }: { onBack: () => voi
   const [diagReport, setDiagReport] = useState<string | null>(null);
   const [copyingReport, setCopyingReport] = useState(false);
   const initialGroup: SettingGroup | undefined = initialSection === "内容偏好" ? "content" : undefined;
-  const [openGroups, setOpenGroups] = useState(() => new Set<SettingGroup>(initialGroup ? [initialGroup] : []));
+  const [openGroups, setOpenGroups] = useState(() => {
+    if (initialGroup) return new Set<SettingGroup>([initialGroup]);
+    return new Set<SettingGroup>(isMobile ? ["general"] : []);
+  });
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
