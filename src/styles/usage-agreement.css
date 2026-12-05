@@ -7,6 +7,11 @@
 }
 .hg-agreement-card { display:flex; flex-direction:column; width:100%; max-width:680px; height:100%; max-height:820px; min-height:0; overflow:hidden; border:1px solid var(--ios-edge,rgba(128,128,128,.3)); border-radius:28px; background:var(--p-s1,#1c1e22); box-shadow:0 18px 60px rgba(0,0,0,.16); }
 .hg-agreement-header { padding:24px 24px 16px; flex:none; }
+.hg-agreement-language-row { display:flex; justify-content:flex-end; margin-bottom:10px; }
+.hg-agreement-language { display:inline-flex; align-items:center; gap:9px; color:var(--p-mut,#a9adb6); font-size:12px; line-height:1.4; }
+.hg-agreement-language select { min-height:38px; max-width:160px; padding:7px 10px; border:1px solid var(--ios-edge,rgba(128,128,128,.3)); border-radius:12px; color:var(--p-on,#f2f3f5); background:var(--p-s2,#24272c); font:inherit; font-size:13px; }
+.hg-agreement-language select:disabled { opacity:.6; }
+.hg-agreement-language-error { margin-top:8px; color:var(--p-danger,#ff8585); font-size:12px; line-height:1.5; }
 .hg-agreement-header h1 { margin-top:8px; font-size:clamp(21px,4.7vw,26px); font-weight:750; line-height:1.35; outline:none; }
 .hg-agreement-summary { margin-top:10px; font-size:13px; line-height:1.65; color:var(--p-mut,#a9adb6); }
 .hg-agreement-scroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 24px 20px; scroll-padding:16px; flex:1 1 auto; }
@@ -24,7 +29,7 @@
 .hg-agreement-accept { border:1px solid transparent; color:var(--p-on-primary,#101113); background:var(--p-primary,#60cdff); }
 .hg-agreement-actions button:disabled { opacity:.4; cursor:default; }
 .hg-agreement-actions button:not(:disabled):active { opacity:.75; }
-.hg-agreement :is(button,input,[tabindex="0"]):focus-visible { outline:2px solid var(--p-primary,#60cdff); outline-offset:3px; }
+.hg-agreement :is(button,input,select,[tabindex="0"]):focus-visible { outline:2px solid var(--p-primary,#60cdff); outline-offset:3px; }
 .hg-agreement-footnote { margin-top:10px; text-align:center; font-size:11px; color:var(--p-mut,#a9adb6); }
 .hg-agreement-error { padding:8px 0; font-size:13px; line-height:1.6; color:var(--p-danger,#ff8585); }
 @media(max-width:380px) {

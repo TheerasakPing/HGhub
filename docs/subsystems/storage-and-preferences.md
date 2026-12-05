@@ -114,7 +114,7 @@
    再根据 `prefers-color-scheme` 解析 `system`；解析结果不覆盖偏好本身。写主题失败只忽略，
    不阻塞界面。界面语言单独存 `STORAGE_KEYS.locale`（`zh-CN`/`zh-TW`/`en`/`th`），未保存或词典加载失败时
    回退默认 `zh-CN`（不跟随系统语言）；切换到 `zh-TW`、`en` 或 `th` 时先按需加载对应词典 chunk，成功后才写
-   `localStorage`、同步 `<html lang>` 并触发界面重绘。标准版移动端首次打开设置时默认展开「通用」分组以显示语言选择；桌面端与后续手动折叠状态保持原行为。标准版与 TV 端默认统一使用纯系统字体栈（`system-ui, -apple-system, BlinkMacSystemFont, sans-serif` 及 Emoji 回退），不再提供独立的「使用系统字体」开关；历史遗留的 `hghubx_system_font` 键不再读写。
+   `localStorage`、同步 `<html lang>` 并触发界面重绘。标准版首次启动的使用协议页提供语言选择器（可在接受协议前切换）；移动端首次打开设置时默认展开「通用」分组以显示语言选择；桌面端与后续手动折叠状态保持原行为。标准版与 TV 端默认统一使用纯系统字体栈（`system-ui, -apple-system, BlinkMacSystemFont, sans-serif` 及 Emoji 回退），不再提供独立的「使用系统字体」开关；历史遗留的 `hghubx_system_font` 键不再读写。
 4. 内容偏好存在 `CONTENT_PREFERENCES_KEY`，结构是
    `{blockedTags, pinnedTags, paused, hideUntagged}`。`normalizeTag()` 只做 trim、压缩空白和小写化，
    不做模糊匹配；屏蔽标签最多 200 个、置顶标签最多 24 个、单个标签 64 字符。读取失败/JSON 损坏 → 全空偏好；写入失败 →

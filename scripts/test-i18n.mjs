@@ -2,9 +2,10 @@
 // Real Settings + App i18n regression in Chromium (mocked Tauri IPC, no upstream network):
 //   1. Default locale is zh-CN (ignores navigator.language).
 //   2. Desktop: switching to 繁體中文 / English updates UI and persists across reloads.
-//   3. Android mobile: General is expanded on first Settings entry; ไทย / English switch
-//      immediately, update <html lang>, persist hghubx_locale, and survive reloads.
-//   4. Switching back to 简体中文 restores Simplified Chinese cleanly.
+//   3. Android first-run agreement exposes a language picker before consent; ไทย / English
+//      update the agreement and persist without accepting it.
+//   4. Android mobile Settings exposes General, switches ไทย / English, and persists after reload.
+//   5. Switching back to 简体中文 restores Simplified Chinese cleanly.
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -94,7 +95,54 @@ try {
   assert.equal(external.length, 0, `Unexpected external requests: ${external.join(", ")}`);
   await context.close();
 
-  // 5. Android mobile: the language picker must be visible without manually expanding General.
+  // 5. Android first-run agreement: language must be selectable before the user accepts legal terms.
+  const agreementContext = await browser.newContext({
+    viewport: { width: 393, height: 873 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
+    userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
+  });
+  const agreementExternal = [];
+  await agreementContext.route("**/*", (route) => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.origin === new URL(origin).origin || requestUrl.hostname.endsWith(".localhost")) return route.continue();
+    agreementExternal.push(route.request().url());
+    return route.abort();
+  });
+  await agreementContext.addInitScript(installFixture, { theme: "dark", titles: ["ตัวอย่างซีรีส์"] });
+  await agreementContext.addInitScript(() => {
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} };
+  });
+  const agreementPage = await agreementContext.newPage();
+  await agreementPage.goto(origin, { waitUntil: "domcontentloaded" });
+  await agreementPage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await agreementPage.getByRole("heading", { name: "使用条款与免责声明", exact: true }).waitFor();
+  const agreementLanguage = agreementPage.locator(".hg-agreement-language select");
+  assert.equal(await agreementLanguage.inputValue(), "zh-CN");
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_usage_agreement")), null);
+
+  await agreementLanguage.selectOption("th");
+  await agreementPage.waitForFunction(() => document.documentElement.lang === "th");
+  await agreementPage.getByRole("heading", { name: "ข้อกำหนดการใช้งานและข้อจำกัดความรับผิด", exact: true }).waitFor();
+  assert.match(await agreementPage.locator(".hg-agreement-text").innerText(), /คุณต้องมีอายุอย่างน้อย 18 ปี/);
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_locale")), "th");
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_usage_agreement")), null, "Language selection must not accept the agreement");
+
+  await agreementPage.reload({ waitUntil: "domcontentloaded" });
+  await agreementPage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await agreementPage.waitForFunction(() => document.documentElement.lang === "th");
+  await agreementPage.getByRole("heading", { name: "ข้อกำหนดการใช้งานและข้อจำกัดความรับผิด", exact: true }).waitFor();
+  await agreementPage.locator(".hg-agreement-language select").selectOption("en");
+  await agreementPage.waitForFunction(() => document.documentElement.lang === "en");
+  await agreementPage.getByRole("heading", { name: "Terms of Use & Disclaimer", exact: true }).waitFor();
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_locale")), "en");
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_usage_agreement")), null, "Switching language must not accept the agreement");
+  await agreementPage.reload({ waitUntil: "domcontentloaded" });
+  await agreementPage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await agreementPage.waitForFunction(() => document.documentElement.lang === "en");
+  await agreementPage.getByRole("heading", { name: "Terms of Use & Disclaimer", exact: true }).waitFor();
+  assert.equal(agreementExternal.length, 0, `Unexpected agreement external requests: ${agreementExternal.join(", ")}`);
+  await agreementContext.close();
+
+  // 6. Android mobile: the language picker must be visible without manually expanding General.
   const mobileContext = await browser.newContext({
     viewport: { width: 393, height: 873 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
     userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
@@ -156,7 +204,7 @@ try {
   assert.equal(mobileExternal.length, 0, `Unexpected mobile external requests: ${mobileExternal.join(", ")}`);
   await mobileContext.close();
 
-  console.log("PASS: desktop zh-TW/en/zh-CN and Android ไทย/en Settings visibility, switching, <html lang>, and persistence across reload");
+  console.log("PASS: desktop locales; Android first-run agreement ไทย/en picker without consent; Android Settings switching and persistence across reload");
 } finally {
   if (browser) await browser.close();
   if (vite) await vite.close();

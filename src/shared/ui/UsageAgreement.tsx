@@ -4,7 +4,7 @@ import { exitApp } from "../lib/appLifecycle";
 import { acceptUsageAgreement, USAGE_AGREEMENT_VERSION } from "../storage/usageAgreement";
 import "../../styles/usage-agreement.css";
 import { subscribeNativeBack, syncOhosBackIntercept, type RegisterStartupBack } from "../lib/back";
-import { tr } from "../i18n";
+import { LOCALE_OPTIONS, setLocale, tr, useLocale, type Locale } from "../i18n";
 
 /** Shared verbatim text for first-run signing and read-only review in Settings. */
 export function UsageAgreementText() {
@@ -25,6 +25,18 @@ export default function UsageAgreement({ onAccept, registerBack, active = true }
   const [declined, setDeclined] = useState(false);
   const [error, setError] = useState("");
   const [exiting, setExiting] = useState(false);
+  const [localeBusy, setLocaleBusy] = useState(false);
+  const [localeError, setLocaleError] = useState("");
+  const locale = useLocale();
+
+  const changeLocale = async (next: Locale) => {
+    if (next === locale || localeBusy) return;
+    setLocaleBusy(true);
+    setLocaleError("");
+    try { await setLocale(next); }
+    catch { setLocaleError(tr("切换失败")); }
+    finally { setLocaleBusy(false); }
+  };
 
   useEffect(() => { if (active) titleRef.current?.focus({ preventScroll: true }); }, [active, declined]);
   useEffect(() => {
@@ -32,7 +44,7 @@ export default function UsageAgreement({ onAccept, registerBack, active = true }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); setDeclined(true); }
       if (event.key !== "Tab") return;
-      const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]') ?? [])];
+      const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]') ?? [])];
       const first = controls[0], last = controls[controls.length - 1];
       if (!first) return;
       if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement as HTMLElement))) {
@@ -75,8 +87,23 @@ export default function UsageAgreement({ onAccept, registerBack, active = true }
   return <div className="hg-agreement" inert={!active} data-tv-modal={active ? "agreement" : undefined} role="dialog" aria-modal="true" aria-labelledby="hg-agreement-title" aria-describedby="hg-agreement-summary">
     <div ref={panelRef} className="hg-agreement-card">
       <header className="hg-agreement-header">
+        <div className="hg-agreement-language-row">
+          <label className="hg-agreement-language">
+            <span>{tr("界面语言")}</span>
+            <select
+              data-tv-focus="agreement-language"
+              aria-label={tr("界面语言")}
+              value={locale}
+              disabled={localeBusy}
+              onChange={event => void changeLocale(event.target.value as Locale)}
+            >
+              {LOCALE_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+        </div>
         <h1 ref={titleRef} tabIndex={-1} id="hg-agreement-title">{declined ? tr("应用尚未启动") : tr("使用条款与免责声明")}</h1>
         <p id="hg-agreement-summary" className="hg-agreement-summary">{declined ? tr("你尚未同意协议，主界面与内容不会加载。你可以关闭应用，或返回重新阅读。") : tr("请阅读以下条款，特别是地区限制。同意记录仅保存在本设备，条款更新后需重新确认。")}</p>
+        {localeError && <p className="hg-agreement-language-error" role="alert">{localeError}</p>}
       </header>
       {!declined && <div className="hg-agreement-scroll" data-tv-focus="agreement-text" data-tv-scroll data-tv-initial tabIndex={0} aria-label={tr("协议正文")}>
         <UsageAgreementText />
