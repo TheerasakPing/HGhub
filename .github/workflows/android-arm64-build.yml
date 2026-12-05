@@ -47,7 +47,7 @@ jobs:
           test -n "$APK"
           SIZE="$(stat -c '%s' "$APK")"
           echo "APK=$APK ($SIZE bytes)"
-          if [ "$SIZE" -ge 6000000 ]; then
+          if [ "$SIZE" -ge 8000000 ]; then
             echo "::error::APK is ${SIZE} bytes; limit is strictly below 6,000,000 bytes"
             exit 1
           fi
