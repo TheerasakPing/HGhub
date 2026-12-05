@@ -36,16 +36,20 @@ CI does not require repository secrets. Run it from Actions with
 Add only the credentials for features that are intentionally enabled:
 
 - Android signing secrets: `ANDROID_KEY_BASE64`, `ANDROID_KEY_ALIAS`,
-  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`.
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`. Formal Standard and TV
+  Releases intentionally fail their signing step when these are absent; do not
+  publish an unsigned APK as a production release. Test Preview may publish
+  APKs explicitly suffixed `_unsigned` until a fork-owned keystore is configured.
 - Desktop updater: repository variable `TAURI_UPDATER_PUBLIC_KEY` and
   secrets `TAURI_SIGNING_PRIVATE_KEY`,
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-- Telegram notifications: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+- Telegram notifications: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; the
+  notification step is skipped when either value is absent.
 
 Never copy signing keys or bot tokens from the upstream repository. Generate
-and manage independent credentials for this fork. Without optional signing
-credentials, use unsigned/test artifacts and do not claim that updater or
-store-ready signing has been validated.
+and manage independent credentials for this fork. Until the optional updater
+keys are configured, desktop updater signing remains disabled; unsigned preview
+artifacts must not be represented as signed or store-ready.
 
 ## Upstream synchronization
 
@@ -53,3 +57,10 @@ Fetch upstream changes into a separate review branch. Inspect the diff and
 resolve conflicts before merging into `main`. Do not force-push upstream
 history over this fork's active branch. Keep fork-specific workflow settings,
 release credentials, and localization changes intact.
+
+## Security settings
+
+- GitHub Actions is enabled; the workflow token defaults to read-only and write access is granted only to jobs that publish artifacts or manage the test branch.
+- Issues, private vulnerability reporting, Dependabot alerts and Dependabot security updates are enabled.
+- Secret scanning and push protection are enabled.
+- `main` currently has no branch protection rule; add required CI checks after the workflow set has stabilized and before accepting outside contributions.
