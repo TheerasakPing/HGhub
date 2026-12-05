@@ -71,21 +71,41 @@ const isSourceUnsupported = (error: unknown) => {
 };
 const FOCUS_REFRESH_DEBOUNCE_MS = 300;
 const AUTO_REFRESH_COOLDOWN_MS = 5_000;
-const CREDENTIAL_KEY = "hghubx_credential_v1";
-type SavedCredential = { username: string; password: string; userId: number; origin: string };
-/** 仅用于当前线路账号 401 后的静默重登；不进入日志、IPC 返回值或同步错误文案。 */
-const readCredential = (userId: number): SavedCredential | null => {
+const LEGACY_CREDENTIAL_KEY = "hghubx_credential_v1";
+type LegacyCredential = { username: string; password: string; userId: number; origin: string };
+const migrateLegacyCredential = async (userId: number, expectedOrigin: string): Promise<void> => {
+  let raw: Partial<LegacyCredential> | null = null;
+  try { raw = JSON.parse(localStorage.getItem(LEGACY_CREDENTIAL_KEY) || "null") as Partial<LegacyCredential> | null; }
+  catch { try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* best effort */ } return; }
+  if (!raw) return;
+  if (raw.userId !== userId || typeof raw.origin !== "string" || !raw.origin
+    || typeof raw.username !== "string" || !raw.username || typeof raw.password !== "string" || !raw.password) {
+    try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* best effort */ }
+    return;
+  }
+  // Keep the original origin so native code can verify trusted-line replay.
   try {
-    const raw = JSON.parse(localStorage.getItem(CREDENTIAL_KEY) || "null") as Partial<SavedCredential> | null;
-    return raw && raw.userId === userId && typeof raw.origin === "string" && raw.origin
-      && typeof raw.username === "string" && raw.username && typeof raw.password === "string" && raw.password
-      ? { username: raw.username, password: raw.password, userId, origin: raw.origin } : null;
-  } catch { return null; }
+    await api.accountCredentialSave(raw.username, raw.password, { expectedUserId: userId, expectedOrigin }, raw.origin);
+  } catch (error) {
+    try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* best effort: avoid retaining plaintext */ }
+    throw error;
+  }
+  try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* secure copy remains authoritative */ }
 };
-export const saveCredential = (username: string, password: string, userId: number, origin: string) => {
-  try { localStorage.setItem(CREDENTIAL_KEY, JSON.stringify({ username, password, userId, origin })); } catch { /* 存储不可用时静默重登降级为手动 */ }
+export const saveCredential = async (username: string, password: string, userId: number, origin: string): Promise<boolean> => {
+  try {
+    await api.accountCredentialSave(username, password, { expectedUserId: userId, expectedOrigin: origin }, origin);
+    try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* secure copy remains authoritative */ }
+    return true;
+  } catch {
+    try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* best effort: avoid retaining plaintext */ }
+    return false;
+  }
 };
-const clearCredential = () => { try { localStorage.removeItem(CREDENTIAL_KEY); } catch { /* ignore */ } };
+const clearCredential = (identity: AccountIdentity) => {
+  try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* ignore */ }
+  void api.accountCredentialClear(identity).catch(() => {});
+};
 function applyInteractions(data: AccountData, incoming?: AccountInteractions): AccountData {
   if (!incoming) return data;
   const next = { ...data };
@@ -271,7 +291,13 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
     const s = state.current!;
     if (!s.user || !accountEnabled.current) return;
     if (options?.manual) {
-      authRejected.current = false; authRejectedMsg.current = ""; lineRecovered.current = false; accountUnsupported.current = false;
+      // A rejected credential must not be replayed by the sync retry button.
+      // A successful explicit login/setUser clears this guard for the new session.
+      if (!authRejectedMsg.current) {
+        authRejected.current = false;
+        lineRecovered.current = false;
+      }
+      accountUnsupported.current = false;
     } else if (accountUnsupported.current) {
       return;
     }
@@ -300,19 +326,18 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
       let reloginError = "";
       let reloginPermanentFailure = false;
       if ((is401(profile) || is401(remote)) && state.current!.user) {
-        const credential = readCredential(auth.expectedUserId);
-        if (credential && !authRejected.current) {
+        if (!authRejected.current) {
           authRejected.current = true;
           try {
-            const snapshot = await api.login(credential.username, credential.password, { ...auth, credentialOrigin: credential.origin });
+            await migrateLegacyCredential(auth.expectedUserId, auth.expectedOrigin);
+            const snapshot = await api.accountRelogin(auth);
             if (!isCurrent(generation)) return;
             if (snapshot.origin !== s.origin || snapshot.user?.id !== state.current!.user?.id) {
-              clearCredential();
+              clearCredential(auth);
               reloginPermanentFailure = true;
               authRejectedMsg.current = tr("当前线路返回的账号与本地登录不一致，请手动重新登录");
               reloginError = authRejectedMsg.current;
             } else {
-              saveCredential(credential.username, credential.password, auth.expectedUserId, auth.expectedOrigin);
               [profile, remote] = await Promise.allSettled([
                 api.me(auth),
                 (async () => { await flushHistory(); return readHistory(auth, generation); })(),
@@ -322,8 +347,8 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
           } catch (error) {
             if (!isCurrent(generation)) return;
             const errMsg = message(error);
-            if (/账号与本地登录不一致|密码|账号不存在|用户名/.test(errMsg)) {
-              clearCredential();
+            if (/账号与本地登录不一致|密码|账号不存在|用户名|凭据与当前账号不匹配/.test(errMsg)) {
+              clearCredential(auth);
               reloginPermanentFailure = true;
               authRejectedMsg.current = tr("自动重新登录失败，请重新登录");
               reloginError = authRejectedMsg.current;
@@ -332,7 +357,7 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
               authRejectedMsg.current = tr("自动重新登录失败，请重新登录");
               reloginError = authRejectedMsg.current;
             } else {
-              // 瞬时网络/线路错误：保留凭据并解除锁死，网络恢复后静默重登。
+              // Keychain lock / transient network failures keep secure credentials for retry.
               authRejected.current = false;
               reloginError = errMsg;
             }
@@ -434,7 +459,10 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
     s.sync = { busy: false, error: "", authError: false, lastSynced: 0, favoritesKnown: false };
     sentHistory.current.clear(); pending.current.clear(); needsResync.current = false; storageError.current = ""; authRejected.current = false; authRejectedMsg.current = ""; lineRecovered.current = false; accountUnsupported.current = false; lastAutoSyncAt.current = 0;
     render();
-    if (next && accountEnabled.current) void syncRef.current().catch(() => {});
+    if (next && accountEnabled.current) {
+      void migrateLegacyCredential(next.id, nextOrigin).catch(() => {});
+      void syncRef.current().catch(() => {});
+    }
   }, []);
   const setAccountEnabled = useCallback((enabled: boolean) => {
     if (accountEnabled.current === enabled) return;
@@ -491,7 +519,8 @@ export function useAccountData(initialGuest: GuestData, saveGuest: (data: GuestD
     await api.logout(state.current!.user ? identity() : undefined);
     if (!isCurrent(version)) throw new Error(tr("账号已切换"));
     clearUserFavoriteSnapshots(loggedOutUserId);
-    setUser(null); clearCredential();
+    setUser(null);
+    try { localStorage.removeItem(LEGACY_CREDENTIAL_KEY); } catch { /* ignore */ }
   }, [setUser]);
   const mutate = (key: string, request: (auth: AccountIdentity) => Promise<unknown>, update: (data: AccountData) => AccountData) => {
     const s = state.current!;

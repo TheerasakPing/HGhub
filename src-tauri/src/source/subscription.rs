@@ -162,7 +162,9 @@ fn decode_subscription_json(raw: &str) -> Option<Value> {
     if compact.len() >= 16 && compact.len() <= MAX_PACKAGE_JSON_BYTES * 2 {
         for decoded in [
             B64_STD.decode(compact.as_bytes()).ok(),
-            B64_URL.decode(compact.trim_end_matches('=').as_bytes()).ok(),
+            B64_URL
+                .decode(compact.trim_end_matches('=').as_bytes())
+                .ok(),
         ]
         .into_iter()
         .flatten()
@@ -187,7 +189,11 @@ fn sanitize_label(raw: &str, fallback: &str, max_chars: usize) -> String {
         .filter(|&c| !matches!(c, '<' | '>' | '\r' | '\n' | '\t'))
         .collect();
     let trimmed = cleaned.trim();
-    let chosen = if trimmed.is_empty() { fallback } else { trimmed };
+    let chosen = if trimmed.is_empty() {
+        fallback
+    } else {
+        trimmed
+    };
     chosen.chars().take(max_chars).collect()
 }
 
@@ -476,9 +482,17 @@ pub(crate) async fn probe_maccms_channels(api: &str, origin: &str) -> Option<Sou
     let mut headers = HashMap::new();
     headers.insert("Accept".into(), "application/json".into());
     let origins = [origin.to_string()];
-    let resp = host_http_request("GET", &url, &headers, None, Some(&origins), MAX_PROBE_BYTES, 6)
-        .await
-        .ok()?;
+    let resp = host_http_request(
+        "GET",
+        &url,
+        &headers,
+        None,
+        Some(&origins),
+        MAX_PROBE_BYTES,
+        6,
+    )
+    .await
+    .ok()?;
     if !resp.get("ok").and_then(Value::as_bool).unwrap_or(false) {
         return None;
     }
@@ -651,7 +665,16 @@ pub(crate) async fn probe_maccms_site(id: String, api: &str) -> SubscriptionProb
             }
         }
         ProbeStreamCandidate::HttpsMp4(stream_url) => {
-            let head = host_http_request("HEAD", &stream_url, &media_headers, None, None, 16 * 1024, 4).await;
+            let head = host_http_request(
+                "HEAD",
+                &stream_url,
+                &media_headers,
+                None,
+                None,
+                16 * 1024,
+                4,
+            )
+            .await;
             let mstatus = match head {
                 Ok(r) => r.get("status").and_then(Value::as_u64).unwrap_or(0),
                 Err(e) => return fail(short_probe_error(&e, "片源")),
@@ -659,7 +682,17 @@ pub(crate) async fn probe_maccms_site(id: String, api: &str) -> SubscriptionProb
             let final_status = if mstatus == 405 {
                 let mut range_headers = media_headers;
                 range_headers.insert("Range".into(), "bytes=0-63".into());
-                match host_http_request("GET", &stream_url, &range_headers, None, None, 16 * 1024, 4).await {
+                match host_http_request(
+                    "GET",
+                    &stream_url,
+                    &range_headers,
+                    None,
+                    None,
+                    16 * 1024,
+                    4,
+                )
+                .await
+                {
                     Ok(r) => r.get("status").and_then(Value::as_u64).unwrap_or(0),
                     Err(e) => return fail(short_probe_error(&e, "片源")),
                 }
@@ -1054,7 +1087,8 @@ pub(crate) fn build_maccms_package(
                 search: true,
                 catalog: CatalogCapabilities {
                     categories: true,
-                    topics: Some(false),
+                    // The MacCMS adapter exports its class list through topics/topic.
+                    topics: Some(true),
                     tags: false,
                     rankings: false,
                     authors: false,
@@ -1154,7 +1188,10 @@ mod tests {
 
         let ids: HashSet<_> = preview.items.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(ids.len(), 2, "same-host distinct paths must get unique IDs");
-        assert!(preview.items.iter().all(|i| !i.name.contains('<') && !i.name.contains('>')));
+        assert!(preview
+            .items
+            .iter()
+            .all(|i| !i.name.contains('<') && !i.name.contains('>')));
         assert!(preview.items.iter().any(|i| i.installed));
     }
 
@@ -1194,8 +1231,12 @@ mod tests {
             "code": "module.exports = {};"
         })
         .to_string();
-        assert!(parse_subscription(&pkg_json, &HashSet::new()).unwrap().is_none());
-        assert!(parse_subscription("hghubx-src://abc123", &HashSet::new()).unwrap().is_none());
+        assert!(parse_subscription(&pkg_json, &HashSet::new())
+            .unwrap()
+            .is_none());
+        assert!(parse_subscription("hghubx-src://abc123", &HashSet::new())
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
@@ -1209,11 +1250,14 @@ mod tests {
         assert!(pkg.manifest.capabilities.home);
         assert!(pkg.manifest.capabilities.search);
         assert!(pkg.manifest.capabilities.catalog.categories);
-        assert_eq!(pkg.manifest.capabilities.catalog.topics, Some(false));
+        assert_eq!(pkg.manifest.capabilities.catalog.topics, Some(true));
         assert!(pkg.manifest.capabilities.detail.episodes);
         assert!(pkg.manifest.capabilities.playback.hls);
         assert!(!pkg.manifest.capabilities.account);
-        assert_eq!(pkg.manifest.network.origins, vec!["https://cms.example.com"]);
+        assert_eq!(
+            pkg.manifest.network.origins,
+            vec!["https://cms.example.com"]
+        );
 
         // Two-level MacCMS tree should select leaf categories rather than empty parent buckets.
         let extracted = extract_maccms_channels(&[
@@ -1270,43 +1314,88 @@ mod tests {
             test_pkg.code
         );
 
-        let home_res = invoke_source(store.clone(), test_pkg.clone(), "home", json!({ "page": 1, "size": 20 }), Some(6))
-            .await
-            .expect("home maps MacCMS list");
+        let home_res = invoke_source(
+            store.clone(),
+            test_pkg.clone(),
+            "home",
+            json!({ "page": 1, "size": 20 }),
+            Some(6),
+        )
+        .await
+        .expect("home maps MacCMS list");
         assert_eq!(home_res["items"][0]["id"], json!(8801));
-        assert_eq!(home_res["items"][0]["cover"], json!("https://img.example.com/p/8801.jpg"));
+        assert_eq!(
+            home_res["items"][0]["cover"],
+            json!("https://img.example.com/p/8801.jpg")
+        );
         assert_eq!(home_res["items"][0]["episode_count"], json!(2));
         assert_eq!(home_res["pagination"]["pages"], json!(3));
 
-        let topics_res = invoke_source(store.clone(), test_pkg.clone(), "topics", json!({}), Some(6))
-            .await
-            .expect("topics maps class list");
+        let topics_res = invoke_source(
+            store.clone(),
+            test_pkg.clone(),
+            "topics",
+            json!({}),
+            Some(6),
+        )
+        .await
+        .expect("topics maps class list");
         assert_eq!(topics_res["items"].as_array().unwrap().len(), 2);
         assert_eq!(topics_res["items"][0]["slug"], json!("1"));
 
-        let detail_res = invoke_source(store.clone(), test_pkg.clone(), "detail", json!({ "id": 8801 }), Some(6))
-            .await
-            .expect("detail prefers m3u8 group");
+        let detail_res = invoke_source(
+            store.clone(),
+            test_pkg.clone(),
+            "detail",
+            json!({ "id": 8801 }),
+            Some(6),
+        )
+        .await
+        .expect("detail prefers m3u8 group");
         assert_eq!(detail_res["description"], json!("一段 太空 旅程"));
-        assert_eq!(detail_res["video_url"], json!("https://cdn.example.com/ep1.m3u8"));
+        assert_eq!(
+            detail_res["video_url"],
+            json!("https://cdn.example.com/ep1.m3u8")
+        );
         assert_eq!(detail_res["episodes"].as_array().unwrap().len(), 2);
 
-        let play_res = invoke_source(store.clone(), test_pkg, "playback", json!({ "id": 8801, "ep": 2 }), Some(6))
-            .await
-            .expect("playback resolves episode 2");
-        assert_eq!(play_res["video_url"], json!("https://cdn.example.com/ep2.m3u8"));
+        let play_res = invoke_source(
+            store.clone(),
+            test_pkg,
+            "playback",
+            json!({ "id": 8801, "ep": 2 }),
+            Some(6),
+        )
+        .await
+        .expect("playback resolves episode 2");
+        assert_eq!(
+            play_res["video_url"],
+            json!("https://cdn.example.com/ep2.m3u8")
+        );
     }
 
     #[test]
     fn short_probe_error_prioritizes_redirect_whitelist_and_loop_errors() {
         assert_eq!(
-            short_probe_error("重定向目标不在 manifest.network 白名单内：https://dns.timeout.example", ""),
+            short_probe_error(
+                "重定向目标不在 manifest.network 白名单内：https://dns.timeout.example",
+                ""
+            ),
             "跨域跳转"
         );
         assert_eq!(short_probe_error("重定向次数超出上限", ""), "不可达");
-        assert_eq!(short_probe_error("重定向次数超出上限", "片源"), "片源不可达");
-        assert_eq!(short_probe_error("响应体超出上限（1024 KB）", ""), "响应过大");
-        assert_eq!(short_probe_error("响应体超出上限（256 KB）", "片源"), "片源响应过大");
+        assert_eq!(
+            short_probe_error("重定向次数超出上限", "片源"),
+            "片源不可达"
+        );
+        assert_eq!(
+            short_probe_error("响应体超出上限（1024 KB）", ""),
+            "响应过大"
+        );
+        assert_eq!(
+            short_probe_error("响应体超出上限（256 KB）", "片源"),
+            "片源响应过大"
+        );
         assert_eq!(short_probe_error("请求超时", ""), "超时");
         assert_eq!(short_probe_error("DNS 解析失败", ""), "DNS 失败");
     }

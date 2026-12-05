@@ -1,3 +1,4 @@
+mod account_api;
 mod api;
 mod apple_proxy;
 mod authors;
@@ -195,9 +196,19 @@ fn deliver_desktop_deep_link(app: &tauri::AppHandle, raw: &str) {
 pub fn run() {
     logging::install_panic_hook(net::redact_error_proxy_auth);
     let builder = tauri::Builder::default();
-    #[cfg(any(target_os = "windows", target_os = "macos", all(target_os = "linux", not(target_env = "ohos"))))]
+    #[cfg(not(target_env = "ohos"))]
+    let builder = builder.plugin(tauri_plugin_keyring_store::init());
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        all(target_os = "linux", not(target_env = "ohos"))
+    ))]
     let builder = if let Some(public_key) = updater::desktop::public_key() {
-        builder.plugin(tauri_plugin_updater::Builder::new().pubkey(public_key).build())
+        builder.plugin(
+            tauri_plugin_updater::Builder::new()
+                .pubkey(public_key)
+                .build(),
+        )
     } else {
         builder
     };
@@ -214,11 +225,7 @@ pub fn run() {
             }
             let cwd_path = (!cwd.is_empty()).then(|| std::path::Path::new(cwd.as_str()));
             for arg in argv.iter().skip(1) {
-                source::file_import::enqueue_desktop_arg(
-                    app,
-                    std::ffi::OsStr::new(arg),
-                    cwd_path,
-                );
+                source::file_import::enqueue_desktop_arg(app, std::ffi::OsStr::new(arg), cwd_path);
             }
         }))
         .plugin(tauri_plugin_deep_link::init());
@@ -307,6 +314,10 @@ pub fn run() {
                 playback_log::bind(&dir);
                 source::bind(&dir);
                 let state: tauri::State<Api> = app.state();
+                #[cfg(not(target_env = "ohos"))]
+                state.session.attach_keyring_store(
+                    tauri_plugin_keyring_store::KeyringExt::keyring(app).store.clone(),
+                );
                 state.session.bind(dir);
             }
             if let Ok(cache_dir) = app.path().app_cache_dir() {
@@ -471,13 +482,16 @@ pub fn run() {
             set_immersive,
             sync_ios_layout,
             api::platform::set_text_interaction,
-            api::account::api_login,
-            api::account::api_register,
-            api::account::api_logout,
-            api::account::api_me,
-            api::account::api_account_history,
-            api::account::api_account_history_record,
-            api::account::api_account_history_delete,
+            account_api::api_login,
+            account_api::api_account_credential_save,
+            account_api::api_account_credential_clear,
+            account_api::api_account_relogin,
+            account_api::api_register,
+            account_api::api_logout,
+            account_api::api_me,
+            account_api::api_account_history,
+            account_api::api_account_history_record,
+            account_api::api_account_history_delete,
             api::feed::api_feed,
             api::feed::api_original_videos,
             api::feed::api_topics,

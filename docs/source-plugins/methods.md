@@ -33,7 +33,10 @@
 
 JSON 包校验要求 `capabilities.search`、`capabilities.detail.episodes` 为 `true`；
 联网源还须启用 `capabilities.playback.hls` 或 `capabilities.playback.mp4`。三类网络声明均为空的
-离线源可以不提供播放能力。能力声明通过包校验，不等于方法已实现；要在壳里走通声明的每条路径。
+离线源可以不提供播放能力。能力声明通过包校验，不等于方法已实现；要在壳里走通声明的每条路径。运行时还会将可选方法与
+对应的能力位绑定：未声明的分类、专题、标签、榜单、作者、评论、帖子或账号方法会在进入
+QuickJS 前被拒绝；核心方法及内部线路探活方法仍按基础契约调用。声明能力但未导出对应函数时，
+运行时继续返回“未实现该方法”，以区分“未声明能力”和“漏实现方法”两种问题。
 
 | 导出方法 | 输入 | 成功响应 |
 | --- | --- | --- |
@@ -74,7 +77,7 @@ JSON 包校验要求 `capabilities.search`、`capabilities.detail.episodes` 为 
 ## 分类、标签、榜单与作者
 
 这里的请求由已声明的能力或目录配置触发。未启用的功能可以不实现，已启用则要实现使用的整条链路。
-例如，标准版 `catalog.rankings` 同时启用排行榜和搜索页热搜，不能只实现 `rank`；
+例如，标准版 `catalog.rankings` 同时启用排行榜 `rank` 和搜索页热搜 `searchHot`，不能只实现其中之一；`capabilities.search` 只控制普通关键词搜索。
 `catalog.topics` 省略时，客户端按 `catalog.categories` 兼容旧包。
 
 | 导出方法 | 输入 | 成功响应及使用条件 |
@@ -163,7 +166,7 @@ JSON 包校验要求 `capabilities.search`、`capabilities.detail.episodes` 为 
 
 - [Feed、搜索和帖子委托](../../src-tauri/src/api/feed.rs) · [详情与播放委托](../../src-tauri/src/api/video.rs) ·
   [作者目录](../../src-tauri/src/authors.rs)。
-- [账号委托与归一化](../../src-tauri/src/api/account.rs) · [互动委托](../../src-tauri/src/api/interact.rs)。
+- [账号委托与归一化](../../src-tauri/src/account_api.rs) · [互动委托](../../src-tauri/src/api/interact.rs)。
 - [镜像发现](../../src-tauri/src/lines/mirror.rs) · [线路探测](../../src-tauri/src/lines/probe.rs)。
 - [脚本加载与执行](../../src-tauri/src/source/runtime.rs) · [能力声明校验](../../src-tauri/src/source/manifest.rs) ·
   [前端接口](../../src/shared/api/api.ts)。

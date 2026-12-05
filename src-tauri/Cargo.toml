@@ -25,8 +25,11 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "=2.7.2"
 tauri-plugin-clipboard-manager = "=2.5.0"
+tauri-plugin-keyring-store = { version = "=0.3.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+hex = "0.4"
 dom_query = { version = "=0.28.0", default-features = false }
 time = { version = "0.3", features = ["formatting"] }
 # 注意：system-proxy 必须显式列出。关掉 default-features 会连带丢掉它，

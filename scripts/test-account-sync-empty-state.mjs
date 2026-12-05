@@ -24,7 +24,7 @@ try {
   }
   browser = await chromium.launch({ headless: true, executablePath });
 
-  const openProfile = async ({ favoriteIds = [], delaySync = false, rejectFirstSync = false, rejectHistory = false, omitFavorites = false, rejectWith401 = false, seedCredential = false, credentialPassword = "fixture-pass", firstEpisodeCount, holdFirstCollect = false } = {}) => {
+  const openProfile = async ({ favoriteIds = [], delaySync = false, rejectFirstSync = false, rejectHistory = false, omitFavorites = false, rejectWith401 = false, seedCredential = false, credentialPassword = "fixture-pass", credentialOrigin = "https://fixture.invalid", firstEpisodeCount, holdFirstCollect = false } = {}) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript(installFixture, { theme: "light", titles: ["城市与晚风", "重逢在夏日以后", "星河旅人"] });
     await context.addInitScript(options => {
@@ -40,10 +40,11 @@ try {
       window.__ALLOW_SYNC_SUCCESS__ = !(options.rejectFirstSync || options.rejectWith401);
       window.__API_ME_CALLS__ = 0;
       window.__API_LOGIN_CALLS__ = 0;
+      window.__CLEAR_CREDENTIAL_CALLS__ = [];
       window.__COLLECT_CALLS__ = [];
       window.__FAVORITE_EPISODE_COUNT__ = options.firstEpisodeCount;
       if (options.seedCredential) localStorage.setItem("hghubx_credential_v1", JSON.stringify({
-        username: "fixture", password: options.credentialPassword, userId: user.id, origin: "https://fixture.invalid",
+        username: "fixture", password: options.credentialPassword, userId: user.id, origin: options.credentialOrigin,
       }));
       window.__ACCOUNT_SYNC_GATE__ = options.delaySync
         ? new Promise(resolve => { window.__releaseAccountSync__ = resolve; })
@@ -69,11 +70,29 @@ try {
           if (!window.__ALLOW_SYNC_SUCCESS__) throw options.rejectWith401 ? "401" : new Error("模拟账号同步失败");
           return { user: activeUser, interactions: options.omitFavorites ? {} : { favorite_video_ids: options.favoriteIds }, origin: "https://fixture.invalid" };
         }
-        if (command === "api_login") {
+        if (command === "api_account_credential_save") {
           if (args.expectedUserId !== activeUser.id || args.expectedOrigin !== "https://fixture.invalid"
-            || args.credentialOrigin !== "https://fixture.invalid") throw new Error("自动登录必须绑定账号与线路");
+            || args.credentialOrigin !== "https://fixture.invalid") {
+            throw new Error("凭据保存必须绑定账号与原始线路");
+          }
+          window.__MOCK_CREDENTIAL_PASSWORD__ = args.password;
+          window.__MOCK_CREDENTIAL_ORIGIN__ = args.credentialOrigin;
+          return null;
+        }
+        if (command === "api_account_credential_clear") {
+          window.__CLEAR_CREDENTIAL_CALLS__.push({ expectedUserId: args.expectedUserId, expectedOrigin: args.expectedOrigin });
+          window.__MOCK_CREDENTIAL_PASSWORD__ = undefined;
+          window.__MOCK_CREDENTIAL_ORIGIN__ = undefined;
+          return null;
+        }
+        if (command === "api_account_relogin") {
+          if (args.expectedUserId !== activeUser.id || args.expectedOrigin !== "https://fixture.invalid") {
+            throw new Error("自动登录必须绑定账号与线路");
+          }
+          if (!window.__MOCK_CREDENTIAL_PASSWORD__) throw "没有可用的安全保存登录凭据，请重新登录";
+          if (window.__MOCK_CREDENTIAL_ORIGIN__ !== "https://fixture.invalid") throw "登录信息不适用于当前线路，请手动重新登录";
           window.__API_LOGIN_CALLS__ += 1;
-          if (args.password === "fixture-pass") {
+          if (window.__MOCK_CREDENTIAL_PASSWORD__ === "fixture-pass") {
             window.__ALLOW_SYNC_SUCCESS__ = true;
             return { user: activeUser, origin: "https://fixture.invalid" };
           }
@@ -97,7 +116,7 @@ try {
         }
         return original(command, args);
       };
-    }, { favoriteIds, delaySync, rejectFirstSync, rejectHistory, omitFavorites, rejectWith401, seedCredential, credentialPassword, firstEpisodeCount, holdFirstCollect });
+    }, { favoriteIds, delaySync, rejectFirstSync, rejectHistory, omitFavorites, rejectWith401, seedCredential, credentialPassword, credentialOrigin, firstEpisodeCount, holdFirstCollect });
     const page = await context.newPage();
     page.on("pageerror", error => report.errors.push(error.message));
     await page.route("**/*", route => {
@@ -186,6 +205,17 @@ try {
   }
 
   {
+    const { context, page } = await openProfile({ rejectWith401: true, seedCredential: true, credentialOrigin: "https://untrusted-other.example" });
+    await page.getByRole("alert").waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("hghubx_credential_v1")), null,
+      "A credential from a different origin must be discarded instead of relabelled to the current line");
+    assert.equal(await page.evaluate(() => window.__API_LOGIN_CALLS__), 0,
+      "An untrusted-origin password must never be replayed to the active line");
+    report.checks.push("legacy credentials keep their original origin; an untrusted origin is not relabelled or replayed");
+    await context.close();
+  }
+
+  {
     const { context, page } = await openProfile({ rejectWith401: true, seedCredential: true, credentialPassword: "stale-pass" });
     const alert = page.getByRole("alert");
     await alert.waitFor();
@@ -194,6 +224,9 @@ try {
     assert.match(text, /重新登录/, "The error must tell the user to re-login on this line");
     assert.equal(await page.evaluate(() => localStorage.getItem("hghubx_credential_v1")), null,
       "A rejected credential must not be kept for further automatic logins");
+    await page.waitForFunction(() => window.__CLEAR_CREDENTIAL_CALLS__.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__CLEAR_CREDENTIAL_CALLS__), [{ expectedUserId: 9, expectedOrigin: "https://fixture.invalid" }],
+      "Only the credential for the failed account may be cleared");
     assert.equal(await page.getByRole("button", { name: "重试同步" }).count(), 1,
       "The session stays usable and manual retry remains available");
     const loginCalls = await page.evaluate(() => window.__API_LOGIN_CALLS__);

@@ -162,6 +162,12 @@ export const api = {
   securitySet: (strict: boolean) => call<boolean>("security_set", { strict }),
   login: (username: string, password: string, reauth?: AccountIdentity & { credentialOrigin: string }) =>
     call<AccountSnapshot>("api_login", { username, password, ...reauth }),
+  accountCredentialSave: (username: string, password: string, identity: AccountIdentity, credentialOrigin = identity.expectedOrigin) =>
+    call<void>("api_account_credential_save", { username, password, expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin, credentialOrigin }),
+  accountCredentialClear: (identity: AccountIdentity) =>
+    call<void>("api_account_credential_clear", { expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin }),
+  accountRelogin: (identity: AccountIdentity) =>
+    call<AccountSnapshot>("api_account_relogin", { expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin }),
   register: (username: string, password: string, email = "") =>
     call<AccountSnapshot>("api_register", { username, password, email }),
   logout: (identity?: AccountIdentity) => call<{ ok: boolean }>("api_logout", identity ? { expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin } : {}),

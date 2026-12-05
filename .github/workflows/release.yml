@@ -65,6 +65,11 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
           VERIFY_UPDATER: ${{ inputs.verify_desktop_updater }}
           UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* && -n "$INPUT_TAG" && "$INPUT_TAG" != "$GITHUB_REF_NAME" ]]; then
             echo "::error::手动填写的 tag 必须与当前 tag 引用一致"
@@ -138,6 +143,40 @@ jobs:
               exit 1
             fi
           fi
+
+          # Fail before compiling large artifacts when Android release signing is unavailable.
+          NEED_ANDROID_SIGNING=false
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]] ||
+             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch &&
+                ( "$INPUT_PLATFORMS" == all || "$INPUT_PLATFORMS" == android || "$INPUT_PLATFORMS" == android-arm64 ) ]]; then
+            NEED_ANDROID_SIGNING=true
+          fi
+          if [[ "$NEED_ANDROID_SIGNING" == true ]]; then
+            for name in ANDROID_KEY_BASE64 ANDROID_KEY_ALIAS ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD; do
+              if [[ -z "${!name:-}" ]]; then echo "::error::缺少 $name Actions secret，停止发布前置检查"; exit 1; fi
+            done
+            KS="$RUNNER_TEMP/hghubx-release-preflight.keystore"
+            umask 077
+            if ! printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$KS" || [[ ! -s "$KS" ]]; then
+              rm -f "$KS"; echo "::error::ANDROID_KEY_BASE64 不是有效的 keystore 文件"; exit 1
+            fi
+            if ! keytool -list -keystore "$KS" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+              rm -f "$KS"; echo "::error::Android keystore 无法打开或找不到配置的 alias"; exit 1
+            fi
+            rm -f "$KS"
+          fi
+          if [[ -n "$RELEASE_TAG" && "$IS_PRERELEASE" == false ]]; then
+            if [[ -z "$UPDATER_PUBLIC_KEY" ]]; then
+              echo "::error::正式 Release 缺少 TAURI_UPDATER_PUBLIC_KEY Actions variable，拒绝发布无签名更新清单"; exit 1
+            fi
+            if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+              echo "::error::正式 Release 缺少 TAURI_SIGNING_PRIVATE_KEY Actions secret，拒绝发布无签名更新清单"; exit 1
+            fi
+          fi
+          if [[ "$MODE" == release && -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+            echo "::error::缺少 TAURI_SIGNING_PRIVATE_KEY Actions secret，无法生成签名更新包"; exit 1
+          fi
+
           node scripts/set-version.mjs "$V"
           node scripts/check-i18n.mjs
           node scripts/check-doc-links.mjs

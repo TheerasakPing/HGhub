@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { tr } from "../shared/i18n";
 import { contentKey, metadataOnly, needsLibraryMetadata, type PendingMigrationIdentity, type TvContent, type TvLibraryEntry, type TvProgress } from "./model";
 
@@ -202,15 +201,9 @@ export async function initializeLibrary(identity?: PendingMigrationIdentity | nu
   };
   try { await completed; } catch (error) { throw failure ?? error; }
   changed();
-  // An interrupted acknowledgement retries this IPC, never the completed import.
-  try {
-    await invoke("tv_migration_complete", { identity: identity ?? null });
-  } catch (error) {
-    // 跨包迁移后端未移植：命令缺失时本地片库照常可用，移植后此路径自动生效。
-    // Tauri 2.12.5 对未注册命令固定 reject "Command tv_migration_complete not found"
-    // （tauri src/webview/mod.rs）；仅豁免这一种错误，其余 IPC 失败照常抛出保持可重试。
-    if (String(error) !== "Command tv_migration_complete not found") throw error;
-  }
+  // The migration contract is intentionally local: the IndexedDB transaction
+  // commits the library rows and completion marker atomically. There is no
+  // native acknowledgement command or second persistence owner to coordinate.
 }
 
 export async function listLibrary(sourceIdOverride?: string | null): Promise<TvLibraryEntry[]> {

@@ -53,7 +53,13 @@ fn is_forbidden_header(name: &str) -> bool {
     let lower = name.trim().to_ascii_lowercase();
     matches!(
         lower.as_str(),
-        "host" | "connection" | "keep-alive" | "transfer-encoding" | "upgrade" | "proxy-authorization" | "cookie"
+        "host"
+            | "connection"
+            | "keep-alive"
+            | "transfer-encoding"
+            | "upgrade"
+            | "proxy-authorization"
+            | "cookie"
     )
 }
 
@@ -105,7 +111,10 @@ pub(crate) async fn host_http_request(
     timeout_secs: u64,
 ) -> Result<Value, String> {
     let method_upper = method.trim().to_ascii_uppercase();
-    if !matches!(method_upper.as_str(), "GET" | "POST" | "HEAD" | "PUT" | "DELETE") {
+    if !matches!(
+        method_upper.as_str(),
+        "GET" | "POST" | "HEAD" | "PUT" | "DELETE"
+    ) {
         return Err(format!("不支持的 HTTP 方法：{method_upper}"));
     }
     if let Some(b) = body {
@@ -234,7 +243,10 @@ pub(crate) async fn host_http_request(
         let mut bytes = Vec::new();
         while let Some(chunk) = resp.chunk().await.map_err(|e| crate::net::err_text(&e))? {
             if bytes.len() + chunk.len() > max_response_bytes {
-                return Err(format!("响应体超出上限（{} KB）", max_response_bytes / 1024));
+                return Err(format!(
+                    "响应体超出上限（{} KB）",
+                    max_response_bytes / 1024
+                ));
             }
             bytes.extend_from_slice(&chunk);
         }
@@ -418,7 +430,9 @@ fn run_crypto_op(vault: &RefCell<CryptoVault>, req: &Value) -> Result<Value, Str
                 .try_into()
                 .map_err(|_| "AES-GCM Nonce 必须为 12 字节")?;
             let mut buf = if let Some(b64) = req.get("plaintextB64").and_then(Value::as_str) {
-                B64_STD.decode(b64.as_bytes()).map_err(|_| "明文 Base64 无效")?
+                B64_STD
+                    .decode(b64.as_bytes())
+                    .map_err(|_| "明文 Base64 无效")?
             } else {
                 req.get("plaintextUtf8")
                     .and_then(Value::as_str)
@@ -427,7 +441,8 @@ fn run_crypto_op(vault: &RefCell<CryptoVault>, req: &Value) -> Result<Value, Str
                     .to_vec()
             };
             let aad = req.get("aadUtf8").and_then(Value::as_str).unwrap_or("");
-            let unbound = UnboundKey::new(&AES_256_GCM, &key_bytes).map_err(|_| "AES-256 密钥长度无效")?;
+            let unbound =
+                UnboundKey::new(&AES_256_GCM, &key_bytes).map_err(|_| "AES-256 密钥长度无效")?;
             let key = LessSafeKey::new(unbound);
             key.seal_in_place_append_tag(
                 Nonce::assume_unique_for_key(nonce_arr),
@@ -451,14 +466,21 @@ fn run_crypto_op(vault: &RefCell<CryptoVault>, req: &Value) -> Result<Value, Str
                 .try_into()
                 .map_err(|_| "AES-GCM Nonce 必须为 12 字节")?;
             let mut buf = if let Some(b64u) = req.get("ciphertextB64Url").and_then(Value::as_str) {
-                B64_URL.decode(b64u.as_bytes()).map_err(|_| "密文 Base64URL 无效")?
+                B64_URL
+                    .decode(b64u.as_bytes())
+                    .map_err(|_| "密文 Base64URL 无效")?
             } else {
                 B64_STD
-                    .decode(req.get("ciphertextB64").and_then(Value::as_str).unwrap_or(""))
+                    .decode(
+                        req.get("ciphertextB64")
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                    )
                     .map_err(|_| "密文 Base64 无效")?
             };
             let aad = req.get("aadUtf8").and_then(Value::as_str).unwrap_or("");
-            let unbound = UnboundKey::new(&AES_256_GCM, &key_bytes).map_err(|_| "AES-256 密钥长度无效")?;
+            let unbound =
+                UnboundKey::new(&AES_256_GCM, &key_bytes).map_err(|_| "AES-256 密钥长度无效")?;
             let key = LessSafeKey::new(unbound);
             let plain = key
                 .open_in_place(
@@ -477,7 +499,9 @@ fn run_crypto_op(vault: &RefCell<CryptoVault>, req: &Value) -> Result<Value, Str
                 .decode(req.get("keyB64").and_then(Value::as_str).unwrap_or(""))
                 .map_err(|_| "HMAC 密钥编码无效")?;
             let data = if let Some(b64) = req.get("dataB64").and_then(Value::as_str) {
-                B64_STD.decode(b64.as_bytes()).map_err(|_| "HMAC 数据编码无效")?
+                B64_STD
+                    .decode(b64.as_bytes())
+                    .map_err(|_| "HMAC 数据编码无效")?
             } else {
                 req.get("dataUtf8")
                     .and_then(Value::as_str)
@@ -567,7 +591,12 @@ pub async fn invoke_source_with_ctx(
     timeout_secs: Option<u64>,
 ) -> Result<Value, String> {
     invoke_source_in_scope(
-        store, pkg, method, input, Some((auth_token, base_override)), timeout_secs,
+        store,
+        pkg,
+        method,
+        input,
+        Some((auth_token, base_override)),
+        timeout_secs,
     )
     .await
 }
@@ -590,6 +619,9 @@ async fn invoke_source_in_scope(
     line_context: Option<(Option<String>, Option<String>)>,
     timeout_secs: Option<u64>,
 ) -> Result<Value, String> {
+    if !pkg.manifest.capabilities.supports_method(method) {
+        return Err(format!("当前视频源未声明该能力：{method}"));
+    }
     let method_owned = method.to_string();
     let input_json = serde_json::to_string(&input).map_err(|e| format!("序列化输入失败：{e}"))?;
     let handle = tokio::runtime::Handle::current();

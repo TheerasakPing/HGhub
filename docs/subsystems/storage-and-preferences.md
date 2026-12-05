@@ -25,6 +25,10 @@
   `CONTENT_PREFERENCES_KEY`、`MAX_BLOCKED_TAGS`、`MAX_TAG_LENGTH`、`normalizeTag()`、
   `normalizePreferences()`、`readPreferences()`、`tagIndex()`、`blockReason()`、`update()`、
   `useContentPreferences()`。
+
+- Secure credentials/session: Tauri Rust accesses `tauri-plugin-keyring-store` directly; no `keyring-store:*` permission is granted to the WebView. On macOS, iOS, Windows and Android the adapter uses the platform credential store; Linux uses Secret Service and requires a logged-in GNOME Keyring/KWallet/compatible service. New session tokens are scoped by origin + user ID and stored in the OS credential store; `session.json` contains only origin/profile metadata. Existing plaintext `session.json` tokens are migrated to the scoped keyring entry when possible and are never written back on desktop/mobile supported targets. The legacy `hghubx_credential_v1` localStorage entry is migrate-only and is migrated as soon as an existing account session is restored; if migration fails it is removed and the user must sign in again. Credentials are stored under a hashed per-user-and-origin key plus a native index while preserving their original origin; native re-login verifies both the original and current origin before replay. A credential from an untrusted origin is never relabelled to the current line. Saved credentials are read by a Rust-only re-login command, never returned to WebView.
+- Secure-storage release exception: HarmonyOS currently has no backend in the selected adapter. For compatibility it retains the legacy session-file persistence path; it does not store login passwords for silent re-login. HarmonyOS cannot pass the same security gate until an OS-native secure storage backend is implemented and device-tested. Linux without Secret Service fails secure credential persistence instead of falling back to plaintext. The selected adapter is a new dependency and still requires platform-specific security review and device acceptance.
+- 账号同步契约：本地账号副本以线路 origin + user ID 隔离；游客数据保留在独立的 source bucket。观看进度先写入本机 `dirtyHistory`，再排队调用 `accountHistoryRecord`；失败时保留待同步项并展示错误，恢复后可重试。远端历史只接受有效 video 行，使用 `updated_at` 与本地 `at` 比较；同步期间新增/修改的本地行及 dirty 项优先保留，避免旧响应覆盖用户刚做的操作。批量删除按最多 100 个行 ID 分批请求，空列表不会被解释为删除全部。首次未取得 `favorite_video_ids` 时状态保持“未知”，不伪装成空收藏。遇到 `SRC_UNSUPPORTED` / “当前视频源未实现该方法” 后，暂停该能力的自动上传/同步，保留本地数据并等待用户切换或更新视频源。
 - 本地账号：[`src/shared/model/accountData.ts`](../../src/shared/model/accountData.ts) 的 `ACCOUNT_KEY`、`CREDENTIAL_KEY`、
   `SyncState`、`favoritesKnown`、`favEpCounts`、`sanitize()`、`persist()`、`setUser()`、`syncAccount()`、`clearHistory()`、
   `removeHistory()`、`addHistory()`、`generation()`、`accountScope`、`saveCredential()`/`readCredential()`/`clearCredential()`；
@@ -87,7 +91,7 @@
 | `hghubx_tag_hint_dismissed_v1` | — | Feed 标签引导提示条已关闭标记（`useTagHint.ts`） |
 | `CONTENT_PREFERENCES_KEY` | — | 屏蔽标签、暂停过滤、隐藏无标签内容 |
 | `ACCOUNT_KEY` | — | 按 `[origin, user.id]` 分桶的账号本地副本 |
-| `CREDENTIAL_KEY`（`hghubx_credential_v1`） | — | 登录/注册成功时保存的 `{username, password, userId, origin}`，仅用于同账号 401 后的静默重登；无归属的旧值不用于重登 |
+| `CREDENTIAL_KEY`（`hghubx_credential_v1`，旧版迁移键） | — | 仅用于一次性迁移旧 `{username,password,userId,origin}`；新登录不再写入 localStorage。迁移到 OS credential store 后移除明文键；失败也移除并要求用户重新登录 |
 
 移动端按钮的默认触觉由 [`src/shared/lib/haptics.ts`](../../src/shared/lib/haptics.ts) 的
 `initMobileHaptics()` 统一处理：只在按钮的 `click` 完成时触发一次 `tap`；滚动、拖拽、长按
@@ -127,11 +131,8 @@
 6. 游客数据在无源/兼容模式下由 `store.tsx` 的 `saveGuest` 写入 `STORAGE_KEYS.app`，存在激活视频源时按 `sourceId` 分桶写入 `STORAGE_KEYS.sourceLibrary`（切换视频源时递增 `generation` 并更新 `accountScope` 为 `guest:${sourceId}:${generation}`，避免跨源数字 ID 串号；首次激活存在旧游客数据时仅由该源单次认领，写入失败保留旧值）；登录用户的数据写
    `ACCOUNT_KEY`。登录/退出时 `setUser()` 清空 pending、上传计时器和同步状态，但不清空本地
    收藏/历史对象；账号同步的合并、dirty history、`clearHistory()` 和 `removeHistory()` 的远端删除见
-   `accountData.ts`。登录/注册成功另写 `CREDENTIAL_KEY`；显式退出、静默重登被上游拒绝
-   （密码错误）或重登返回不同账号时清除它。
-7. `SessionStore` 把 `{origin, token, user, revision}` 写入应用数据目录的 `session.json`。
-   旧版本没有 `origin`，反序列化后 `token()`/`snapshot()` 不会把它分配给当前线路，升级后必须
-   重新登录。`revision` 是进程内代次，不落盘；同 token 重新登录也会推进 revision。
+   `accountData.ts`。登录/注册成功จะส่ง credential ไป Rust โดยตรงเพื่อเขียน OS credential store แบบแยก user ID + origin; frontend ไม่เก็บ password ใหม่ใน `localStorage` อีกต่อไป。
+7. `SessionStore` เก็บ `{origin,user}` metadata ลง `session.json` และเก็บ access token ใน OS credential store แบบ key ที่ผูกกับ origin + user ID บน macOS/iOS/Windows/Linux/Android。ไฟล์เก่าที่มี token จะถูกย้ายเมื่อ keyring พร้อม และจะไม่เขียน token กลับลงไฟล์อีก; หาก keyring ไม่พร้อมจะรักษาไฟล์เดิมไว้เพื่อ retry。旧版本没有 `origin`，反序列化后 `token()`/`snapshot()` 不会把它分配给当前线路，升级后必须重新登录。`revision` 是进程内代次，不落盘；同 token 重新登录也会推进 revision。HarmonyOS 尚无此 adapter backend，仍为显式兼容例外。
 8. 媒体内存缓存与磁盘缓存上限由 [`src-tauri/src/cache.rs`](../../src-tauri/src/cache.rs) 的 `cache.json`（可选档位 `128 MB`/`256 MB`/`512 MB`/`1 GB`/`无上限`，默认 `128 MB`；`limitMb=0` 时 `LruCache` 不按字节或条数自动淘汰）控制，调低上限时立即按 LRU 淘汰多余条目。`cache_stats` 返回真实内存缓存与各平台纯缓存目录占用（Windows 仅统计 `updates/` 及 `EBWebView/Default/{Cache/Cache_Data,Code Cache,GPUCache}`，不计入也不触碰同目录下的 `Local Storage`、`Cookies` 等）。`cache_clear` 先清空 `media::clear_caches()` 与 `CacheStorage`（及 Android `WebView.clearCache(true)` 原生桥），再按平台选择性清理磁盘与系统 HTTP/媒体缓存（Linux 为 WebKitGTK `MEMORY_CACHE | DISK_CACHE | OFFLINE_APPLICATION_CACHE`，macOS/iOS 为 `NSURLCache` 与 `Library/Caches`，Windows 仅清 WebView2 `Cache_Data`/`Code Cache`/`GPUCache`，Android 跳过实时 `WebView/` 目录交由原生 `clearCache(true)` 处理），返回真实 `freedBytes` 与 `remainingBytes`。视频源剪贴板粘贴经 [`src/shared/lib/clipboard.ts`](../../src/shared/lib/clipboard.ts) 的 `pasteText()` 优先调用 `clipboard-manager:allow-read-text`。每次启动及返回前台（60 秒冷却）时由 [`src/shared/model/sourceAutoUpdate.ts`](../../src/shared/model/sourceAutoUpdate.ts) 静默检查并应用带 `updateUrls` 视频源的新版本。标准版与 TV 端默认开启自动选线与优先高清（`preferHevc: true` / `quality: "hevc"`）。
 
 ## 状态转换
@@ -199,8 +200,7 @@
   偏好丢失。各平台仅清理已知纯缓存类或子目录（Windows 尤其不可清空整个 `%LOCALAPPDATA%` 根目录）。
 - 本地写入失败要可见（偏好提示、账号 `sync.error`），不能静默显示“已保存”。
 - 日志和错误提示不输出 token、账号 ID、收藏内容或完整存储值。
-- `CREDENTIAL_KEY` 保存在本机 WebView，只供静默重登使用。密码仅经 `api_login` 发送到校验过的登录接口，
-  不进入 IPC 返回值、日志或同步错误文案。账号不同不读取旧凭据；自定义线路不接收其他线路保存的凭据。
+- 新的 saved login credential 不保存在 WebView；由 Rust-only IPC 写入 OS credential store，key 按 user ID + origin hash，且每个 user 有 native origin index。静默重登只读取已保存 origin 与当前线路相同或经 trusted-origin verifier 确认可复用的 credential。账号或 source 不同不会复用另一个 credential；异步清理前会重新验证 Session revision，防止旧请求删除新会话凭据。`hghubx_credential_v1` 只用于一次性升级迁移，不能作为新凭据写入位置。
 - TV PIN 输入缓冲只由 `appendDigit`/`removeLast`/`clearAll` 的同步路径清空；不得用 passive
   effect 重置——步切换时 effect 晚 flush 会吞掉切换后已按的键。
 
@@ -223,3 +223,5 @@ pnpm test:playback --scenarios tv
 这些是本地 fixture，不证明真实账号后端返回结构；真实接口变化需另加 fixture。
 `test:playback --scenarios tv` 的 `pin-lock-gate-and-settings` 覆盖启动门解锁与设置模态两段输入、
 不一致回退与冷却文案。
+
+- TV PIN scope: `src/tv/pinLock.ts` stores a salted digest in WebView localStorage and enforces five failures followed by a 15-second cooldown persisted across reloads. Salt generation requires `crypto.getRandomValues`; there is no `Math.random()` fallback. This is explicitly a convenience lock only: a user with local profile/WebView storage access can modify the digest or attempt state, and four digits are not suitable for protecting sensitive data.

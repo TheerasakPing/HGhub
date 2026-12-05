@@ -33,6 +33,7 @@
     "test:error-boundary": "node scripts/test-error-boundary.mjs",
     "test:ui-resilience": "node scripts/test-ui-resilience.mjs",
     "test:tv-fixes": "node scripts/test-tv-fixes.mjs",
+    "test:tv-pin-lock": "node scripts/test-tv-pin-lock.mjs",
     "test:smoke": "node scripts/test-smoke.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
