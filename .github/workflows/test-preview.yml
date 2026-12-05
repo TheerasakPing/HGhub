@@ -729,10 +729,11 @@ jobs:
           java-version: "17"
       - name: 隔离签名 Android / TV APK 并汇总待发布产物
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Test-preview signing identity is deliberately isolated from production releases.
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEY_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p release-assets
@@ -744,12 +745,9 @@ jobs:
           shopt -s nullglob
           UNSIGNED_APKS=(downloaded/unsigned-*/*.apk)
           if [ "${#UNSIGNED_APKS[@]}" -gt 0 ]; then
-            if [ -z "${KEYSTORE_BASE64:-}" ]; then
-              echo "::warning::未配置 Android signing secrets；保留明确标记为 unsigned 的测试 APK"
-              for f in "${UNSIGNED_APKS[@]}"; do
-                out="release-assets/$(basename "${f%.apk}_unsigned.apk")"
-                cp "$f" "$out"
-              done
+            if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+              echo "::error::缺少专用 Android test signing secrets；拒绝将 unsigned APK 发布到 test-pre。请配置 ANDROID_TEST_KEY_BASE64、ANDROID_TEST_KEY_ALIAS、ANDROID_TEST_KEYSTORE_PASSWORD、ANDROID_TEST_KEY_PASSWORD。"
+              exit 1
             else
               SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
               BT="$(ls "$SDK/build-tools" 2>/dev/null | sort -V | tail -1 || true)"
@@ -770,10 +768,14 @@ jobs:
                   --ks-pass "pass:$STORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" \
                   --v4-signing-enabled false \
                   --out "$out" "$f"
-                "$APKSIGNER" verify --print-certs "$out" | head -3
+                "$APKSIGNER" verify --verbose --print-certs "$out"
                 "$AAPT2" dump badging "$out" | grep -m1 "^package:"
               done
               rm -f "$KS"
+              if find release-assets -name '*unsigned.apk' -o -name '*-unsigned.apk' | grep -q .; then
+                echo "::error::Unsigned APK detected in release-assets; refusing publication"
+                exit 1
+              fi
             fi
           fi
 

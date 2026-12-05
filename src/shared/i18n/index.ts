@@ -7,14 +7,14 @@ import { readStorage, STORAGE_KEYS } from "../storage/storage";
  */
 export type Locale = "zh-CN" | "zh-TW" | "en" | "th";
 
-export const DEFAULT_LOCALE: Locale = "zh-CN";
+export const DEFAULT_LOCALE: Locale = "th";
 
-/** 语言名始终使用各自的本语言写法，不参与翻译。 */
+/** 语言名始终使用各自的本语言写法，不参与翻译；Thai is the first-run default. */
 export const LOCALE_OPTIONS: readonly { id: Locale; label: string; htmlLang: string }[] = [
+  { id: "th", label: "ไทย", htmlLang: "th" },
+  { id: "en", label: "English", htmlLang: "en" },
   { id: "zh-CN", label: "简体中文", htmlLang: "zh-CN" },
   { id: "zh-TW", label: "繁體中文", htmlLang: "zh-Hant" },
-  { id: "en", label: "English", htmlLang: "en" },
-  { id: "th", label: "ไทย", htmlLang: "th" },
 ];
 
 type Dictionary = Record<string, string>;
@@ -33,7 +33,7 @@ export function isLocale(value: unknown): value is Locale {
   return value === "zh-CN" || value === "zh-TW" || value === "en" || value === "th";
 }
 
-/** 已保存的语言；没有保存过一律是简体中文（不跟随系统语言）。 */
+/** 已保存的语言；首次启动且没有保存过语言时，默认使用泰语（不跟随系统语言）。 */
 export function readStoredLocale(): Locale {
   const saved = readStorage(STORAGE_KEYS.locale);
   return isLocale(saved) ? saved : DEFAULT_LOCALE;
@@ -61,7 +61,7 @@ export function getLocale(): Locale {
 
 function applyDocument() {
   if (typeof document === "undefined") return;
-  document.documentElement.lang = LOCALE_OPTIONS.find(option => option.id === current)?.htmlLang ?? "zh-CN";
+  document.documentElement.lang = LOCALE_OPTIONS.find(option => option.id === current)?.htmlLang ?? "th";
   document.title = "HGhubX";
 }
 

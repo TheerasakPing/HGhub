@@ -943,7 +943,12 @@ if (existsSync(gradlePath)) {
   let gradleNext = gradleRaw;
   // Migrate deprecated defaultConfig.resourceConfigurations from earlier patched projects.
   gradleNext = gradleNext.replace(/\n[ \t]*resourceConfigurations\s*\+=\s*listOf\([^\n]*\)/g, "");
-  const localeFilterLine = 'localeFilters += listOf("zh", "zh-rCN", "zh-rTW", "zh-rHK", "en")';
+  const localeFilterLine = 'localeFilters += listOf("th", "zh", "zh-rCN", "zh-rTW", "zh-rHK", "en")';
+  // Keep Thai in existing generated Gradle files as well as newly-created ones.
+  // Otherwise a prior localeFilters block can silently strip Thai resources from release APKs.
+  if (/localeFilters\s*\+=\s*listOf\([^\n]*\)/.test(gradleNext)) {
+    gradleNext = gradleNext.replace(/localeFilters\s*\+=\s*listOf\([^\n]*\)/, localeFilterLine);
+  }
   if (!/\blocaleFilters\b/.test(gradleNext)) {
     const arMatch = gradleNext.match(/^\s{4}androidResources\s*\{/m);
     if (arMatch) {

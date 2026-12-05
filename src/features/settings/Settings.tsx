@@ -220,7 +220,7 @@ export default function Settings({ onBack, initialSection }: { onBack: () => voi
               <span className="ios-setting-icon"><IGlobe size={16} /></span>
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] text-on">{tr("语言")}</div>
-                <div className="text-[12px] text-mut">{tr("默认简体中文；切换后立即生效")}</div>
+                <div className="text-[12px] text-mut">{tr("首次启动默认泰语；切换后立即生效")}</div>
               </div>
               <SegmentedControl className="ios-language-picker" aria-label={tr("界面语言")} activeIndex={LOCALE_OPTIONS.findIndex((o) => o.id === locale)}>
                 {LOCALE_OPTIONS.map((option) => (
