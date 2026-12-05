@@ -78,7 +78,7 @@ jobs:
             KEY_ALIAS="$PREVIEW_KEY_ALIAS"
             STORE_PASSWORD="$PREVIEW_KEYSTORE_PASSWORD"
             KEY_PASSWORD="$PREVIEW_KEY_PASSWORD"
-            echo "SIGNING_MODE=stable-preview" >> "$GITHUB_ENV"
+            SIGNING_MODE="stable-preview"
           else
             echo "::warning::Preview signing secrets are not configured; generating a one-run debug key. This APK will install on a clean device, but a later build may not update it in place."
             keytool -genkeypair -noprompt -keystore "$KS" -storetype JKS \
@@ -88,7 +88,7 @@ jobs:
             KEY_ALIAS="androiddebugkey"
             STORE_PASSWORD="android"
             KEY_PASSWORD="android"
-            echo "SIGNING_MODE=ephemeral-debug" >> "$GITHUB_ENV"
+            SIGNING_MODE="ephemeral-debug"
           fi
           BT="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
