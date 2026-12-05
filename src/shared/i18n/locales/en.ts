@@ -1470,6 +1470,25 @@ const en: Record<string, string> = {
   "Source Directory URL": "Source Directory URL",
   "严格模式会在安装时检查 Trusted Publisher Key；目录声明的 Fingerprint 不会被视为已验证": "Strict mode checks the trusted publisher key during installation; a fingerprint declared by the directory is not treated as verified",
   "内置适配器": "Built-in adapter",
+  '可信发布者管理': 'Trusted Publisher Management',
+  '仅将你通过独立渠道核对过的 Ed25519 公钥加入信任列表；不要使用目录提供的 Fingerprint 作为唯一依据': 'Only pin an Ed25519 public key after checking its fingerprint through an independent channel; never trust a directory-provided fingerprint alone',
+  '发布者 ID': 'Publisher ID',
+  '发布者名称': 'Publisher name',
+  'Ed25519 公钥（Base64URL）': 'Ed25519 public key (Base64URL)',
+  '独立核对的 Fingerprint SHA-256（64 位十六进制，可带冒号）': 'Independently verified SHA-256 fingerprint (64 hex digits; colons optional)',
+  '添加为可信发布者': 'Trust publisher key',
+  '已信任的发布者': 'Trusted publishers',
+  '移除信任': 'Remove trust',
+  '尚未添加可信发布者': 'No trusted publishers have been added',
+  '上次同步': 'Last successful sync',
+  '同步失败，当前仍显示已保存的本地目录缓存': 'Sync failed; showing the saved local directory cache',
+  '匹配已固定的发布者密钥': 'Matches a pinned publisher key',
+  '包签名仍会在导入时独立验证': 'The package signature is still verified independently during import',
+
+  "正在保存…": "Saving…",
+
+  '此设置只影响之后的安装和更新，不会自动停用已经安装的 Source': 'This setting affects future installs and updates only; it does not automatically disable Sources that are already installed',
+
 };
 
 export default en;

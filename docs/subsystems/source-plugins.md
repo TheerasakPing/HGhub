@@ -21,7 +21,7 @@
 
 命令均注册于 [`src-tauri/src/lib.rs`](../../src-tauri/src/lib.rs) 的 `generate_handler!`：
 
-- **源管理与订阅（14 个，`commands.rs`）**：`source_state`、`source_import`、`source_resolve_import`、`source_probe_subscription`、`source_import_subscription`、`source_activate`、`source_rollback`、`source_remove`、`source_remove_many`、`source_set_allow_untrusted`（持久化 `allow_untrusted`；当前 `verify.rs` 中 `TRUSTED_KEYS` 为空且不做内置白名单过滤）、`source_export_share_code`、`source_check_update`、`source_test`、`source_take_deep_link`。
+- **源管理与订阅（18 个，`commands.rs`）**：`source_directory_fetch`、`source_state`、`source_trusted_publishers`、`source_trust_publisher`、`source_untrust_publisher`、`source_import`、`source_resolve_import`、`source_probe_subscription`、`source_import_subscription`、`source_activate`、`source_rollback`、`source_remove`、`source_remove_many`、`source_set_allow_untrusted`、`source_export_share_code`、`source_check_update`、`source_test`、`source_take_deep_link`。Trusted Publisher 公钥以指纹核对后写入 `sources/registry.json`；导入和更新同时校验应用内置密钥及用户固定密钥，`allow_untrusted=false` 时只接受匹配密钥的签名包。Source Directory 元数据缓存位于客户端本地存储，不是信任根。
 - **外部源文件导入队列（2 个，`file_import.rs`）**：`source_peek_file_import`、`source_ack_file_import`。
 - **TV 局域网推源与双向同步（12 个，`lan_push.rs`）**：`source_lan_push_start`、`source_lan_push_stop`、`source_lan_push_status`、`source_lan_push_to_tv`、`tv_peer_start`、`tv_peer_update_snapshot`、`tv_peer_discover`、`tv_peer_list`、`tv_peer_remove`、`tv_peer_pair_qr`、`tv_peer_pair_code`、`tv_peer_sync`。
 - **本地存储路径**：源注册表、各版本包体与插件 KV 保存在 `<app_data_dir>/sources/{registry.json,<id>/releases/<ver>/package.json,<id>/state.json}`；已配对 TV 记录保存在 `<app_data_dir>/lan_peers.json`（上限 20 台，`pair_key` 仅保留在 Rust 侧不暴露给前端）。

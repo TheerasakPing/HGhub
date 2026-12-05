@@ -273,6 +273,11 @@ export const api = {
 
   /* 视频源插件（QuickJS 沙箱 + 剪贴板口令 / JSON / 链接导入） */
   sourceDirectoryFetch: (url: string) => call<SourceDirectoryCatalog>("source_directory_fetch", { url }),
+  sourceTrustedPublishers: () => call<TrustedPublisherSummary[]>("source_trusted_publishers"),
+  sourceTrustPublisher: (id: string, name: string, publicKey: string, expectedFingerprint: string) =>
+    call<TrustedPublisherSummary[]>("source_trust_publisher", { id, name, publicKey, expectedFingerprint }),
+  sourceUntrustPublisher: (fingerprint: string) =>
+    call<TrustedPublisherSummary[]>("source_untrust_publisher", { fingerprint }),
   sourceState: () => call<SourceStateSnapshot>("source_state"),
   sourceImport: (input: string, activate = false) =>
     call<InstalledSourceSummary>("source_import", { input, activate }),
@@ -509,6 +514,13 @@ export type SourceDirectoryCatalog = {
   description: string;
   updatedAt?: string | null;
   sources: SourceDirectoryEntry[];
+};
+
+export type TrustedPublisherSummary = {
+  id: string;
+  name: string;
+  fingerprint: string;
+  addedAt: number;
 };
 
 export type SourceUpdateOutcome = {

@@ -4,12 +4,14 @@ use super::manifest::{
     decode_package_input, encode_share_code, is_safe_id, validate_package, MAX_PACKAGE_JSON_BYTES,
 };
 use super::runtime::{host_http_request, invoke_source, invoke_source_for_check};
-use super::store::{InstalledSourceSummary, SourceStateSnapshot};
+use super::store::{InstalledSourceSummary, SourceStateSnapshot, TrustedPublisherSummary};
 use super::subscription::{
     build_maccms_package, parse_subscription, probe_maccms_channels, probe_maccms_site,
     SubscriptionPreview, SubscriptionProbeResult, SubscriptionSiteInput, MAX_SUBSCRIPTION_ITEMS,
 };
-use super::verify::{verify_package, SignatureInfo};
+use super::verify::{key_fingerprint, verify_package_with_trusted_keys, SignatureInfo};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
+use base64::Engine;
 use super::store_arc;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -164,8 +166,12 @@ fn validate_source_directory_catalog(
             }
         }
         if let Some(fingerprint) = item.publisher_key_fingerprint.as_deref() {
-            if fingerprint.len() > 128 || fingerprint.chars().any(char::is_control) {
-                return Err(format!("ลายนิ้วมือกุญแจของ {} ไม่ถูกต้อง", item.name));
+            let groups: Vec<&str> = fingerprint.split(':').collect();
+            let colon_shape_valid = !fingerprint.contains(':')
+                || (groups.len() == 32 && groups.iter().all(|group| group.len() == 2));
+            let normalized = fingerprint.replace(':', "");
+            if !colon_shape_valid || normalized.len() != 64 || !normalized.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(format!("SHA-256 Fingerprint ของ {} ต้องเป็นเลขฐาน 16 จำนวน 64 ตัว", item.name));
             }
         }
     }
@@ -278,7 +284,7 @@ pub(crate) async fn import_source_raw(
     let pkg = decode_package_input(&raw)?;
     validate_package(&pkg)?;
     let store = store_arc();
-    let sig_info = verify_package(&pkg, store.allow_untrusted())?;
+    let sig_info = verify_package_with_trusted_keys(&pkg, store.allow_untrusted(), &store.trusted_publisher_keys())?;
     // Smoke-test loading & optional init() inside QuickJS before installing!
     invoke_source(store.clone(), pkg.clone(), "init", json!({}), Some(6)).await?;
     let summary = store.install(pkg, sig_info, activate)?;
@@ -345,6 +351,48 @@ pub async fn source_state() -> Result<SourceStateSnapshot, String> {
     Ok(store_arc().snapshot())
 }
 
+#[tauri::command]
+pub async fn source_trusted_publishers() -> Result<Vec<TrustedPublisherSummary>, String> {
+    Ok(store_arc().trusted_publishers())
+}
+
+#[tauri::command]
+pub async fn source_trust_publisher(
+    id: String,
+    name: String,
+    public_key: String,
+    expected_fingerprint: String,
+) -> Result<Vec<TrustedPublisherSummary>, String> {
+    let id = id.trim();
+    let name = name.trim();
+    let public_key = public_key.trim();
+    if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+        return Err("Trusted Publisher ID ต้องยาว 1–64 ตัวและใช้ a-z, 0-9, จุด, ขีดกลาง หรือขีดล่าง".into());
+    }
+    if name.is_empty() || name.len() > 96 || name.chars().any(char::is_control) {
+        return Err("ชื่อ Trusted Publisher ไม่ถูกต้อง".into());
+    }
+    let decoded = B64_URL.decode(public_key.as_bytes())
+        .map_err(|_| "Public Key ต้องเป็น Base64URL แบบไม่มี padding".to_string())?;
+    if decoded.len() != 32 || B64_URL.encode(&decoded) != public_key {
+        return Err("Ed25519 Public Key ต้องมี 32 ไบต์และอยู่ในรูปแบบ Base64URL มาตรฐาน".into());
+    }
+    let actual_fingerprint = key_fingerprint(&decoded);
+    let expected = expected_fingerprint.trim().to_ascii_lowercase().replace(':', "");
+    if expected.len() != 64 || expected != actual_fingerprint.replace(':', "") {
+        return Err(format!("Fingerprint SHA-256 ไม่ตรงกัน — ค่าที่คำนวณได้คือ {actual_fingerprint}"));
+    }
+    store_arc().add_trusted_publisher(
+        id.to_string(), name.to_string(), public_key.to_string(), actual_fingerprint,
+    )
+}
+
+#[tauri::command]
+pub async fn source_untrust_publisher(fingerprint: String) -> Result<Vec<TrustedPublisherSummary>, String> {
+    let normalized = fingerprint.trim().to_ascii_lowercase();
+    store_arc().remove_trusted_publisher(&normalized)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SourceResolveResult {
@@ -391,7 +439,7 @@ pub async fn source_resolve_import(
     let pkg = decode_package_input(&raw)?;
     validate_package(&pkg)?;
     let store = store_arc();
-    let sig_info = verify_package(&pkg, store.allow_untrusted())?;
+    let sig_info = verify_package_with_trusted_keys(&pkg, store.allow_untrusted(), &store.trusted_publisher_keys())?;
     invoke_source(store.clone(), pkg.clone(), "init", json!({}), Some(6)).await?;
     let should_activate = activate.unwrap_or(false);
     let summary = store.install(pkg, sig_info, should_activate)?;
@@ -619,7 +667,7 @@ pub async fn source_check_update(id: String) -> Result<SourceUpdateOutcome, Stri
                     last_err = e;
                     continue;
                 }
-                let sig_info = match verify_package(&candidate, store.allow_untrusted()) {
+                let sig_info = match verify_package_with_trusted_keys(&candidate, store.allow_untrusted(), &store.trusted_publisher_keys()) {
                     Ok(s) => s,
                     Err(e) => { last_err = e; continue; }
                 };
@@ -908,6 +956,15 @@ mod source_directory_tests {
             catalog("https://cdn.example.com/demo.json"),
             &directory
         ).is_err());
+        let mut malformed_fingerprint = catalog("https://catalog.example.com/packages/demo.json");
+        malformed_fingerprint.sources[0].publisher_key_fingerprint = Some("abcd".into());
+        assert!(validate_source_directory_catalog(malformed_fingerprint, &directory).is_err());
+        let mut malformed_groups = catalog("https://catalog.example.com/packages/demo.json");
+        malformed_groups.sources[0].publisher_key_fingerprint = Some("0:123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into());
+        assert!(validate_source_directory_catalog(malformed_groups, &directory).is_err());
+        let mut valid_fingerprint = catalog("https://catalog.example.com/packages/demo.json");
+        valid_fingerprint.sources[0].publisher_key_fingerprint = Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into());
+        assert!(validate_source_directory_catalog(valid_fingerprint, &directory).is_ok());
     }
 
     #[test]

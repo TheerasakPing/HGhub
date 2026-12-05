@@ -48,7 +48,7 @@ mod tests {
     };
     use super::runtime::invoke_source;
     use super::store::SourceStore;
-    use super::verify::{sign_for_test, verify_package, verify_package_with_keys, TRUSTED_KEYS};
+    use super::verify::{sign_for_test, verify_package, verify_package_with_keys, verify_package_with_trusted_keys, TRUSTED_KEYS};
     use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64_URL;
     use base64::Engine;
     use ring::rand::SystemRandom;
@@ -180,6 +180,16 @@ module.exports = {
         let info = verify_package_with_keys(&decoded, false, &trusted).unwrap();
         assert_eq!(info.status, "trusted");
         assert_eq!(info.key_id, "test-ephemeral");
+        // A publisher key explicitly pinned by the user is trusted even when built-in keys are empty.
+        let user_pinned = vec![("test-ephemeral".to_string(), pub_b64.clone())];
+        let pinned_info = verify_package_with_trusted_keys(&decoded, false, &user_pinned).unwrap();
+        assert_eq!(pinned_info.status, "trusted");
+        assert_eq!(pinned_info.fingerprint, super::verify::key_fingerprint(&B64_URL.decode(&pub_b64).unwrap()));
+
+        // A package that omits its public key can still be verified by an independently pinned key ID.
+        let mut key_id_only = sample_pkg("1.0.0", FAKE_SOURCE_JS);
+        sign_for_test(&mut key_id_only, &pkcs8, "test-ephemeral", false);
+        assert_eq!(verify_package_with_trusted_keys(&key_id_only, false, &user_pinned).unwrap().status, "trusted");
 
         // Tampering a single byte of a signed package must ALWAYS fail integrity verification.
         let mut tampered = decoded.clone();
@@ -208,6 +218,20 @@ module.exports = {
         let _ = std::fs::remove_dir_all(&dir);
         let store = SourceStore::new();
         store.bind(&dir);
+
+        let (_, publisher_public_key) = ephemeral_keypair();
+        let publisher_raw = B64_URL.decode(&publisher_public_key).unwrap();
+        let publisher_fingerprint = super::verify::key_fingerprint(&publisher_raw);
+        let saved_publishers = store.add_trusted_publisher(
+            "test-registry".into(), "Test Publisher".into(), publisher_public_key.clone(), publisher_fingerprint.clone(),
+        ).unwrap();
+        assert_eq!(saved_publishers.len(), 1);
+        let reloaded = SourceStore::new();
+        reloaded.bind(&dir);
+        assert_eq!(reloaded.trusted_publishers().len(), 1);
+        assert_eq!(reloaded.trusted_publisher_keys()[0].1, publisher_public_key);
+        store.remove_trusted_publisher(&publisher_fingerprint).unwrap();
+        assert!(store.trusted_publishers().is_empty());
 
         let mut p1 = sample_pkg("1.0.0", FAKE_SOURCE_JS);
         let (pkcs8, pub_b64) = ephemeral_keypair();

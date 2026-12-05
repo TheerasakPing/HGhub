@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { access } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +47,10 @@ try {
     let allowUntrusted = true;
     let directoryFetches = 0;
     let imports = 0;
-    window.__SOURCE_CENTER_FIXTURE__ = () => ({ allowUntrusted, directoryFetches, imports });
+    let directoryOffline = false;
+    let trustedPublishers = [];
+    window.__SOURCE_CENTER_FIXTURE__ = () => ({ allowUntrusted, directoryFetches, imports, trustedPublishers, directoryOffline });
+    window.__SOURCE_CENTER_FIXTURE_OFFLINE = (offline) => { directoryOffline = offline; };
 
     window.__TAURI_INTERNALS__.invoke = async (command, args = {}) => {
       if (command === "source_state") {
@@ -58,9 +62,19 @@ try {
         const state = await originalInvoke("source_state", {});
         return { ...state, allowUntrusted };
       }
+      if (command === "source_trusted_publishers") return trustedPublishers;
+      if (command === "source_trust_publisher") {
+        trustedPublishers = [...trustedPublishers, { id: args.id, name: args.name, fingerprint: args.expectedFingerprint, addedAt: Date.now() }];
+        return trustedPublishers;
+      }
+      if (command === "source_untrust_publisher") {
+        trustedPublishers = trustedPublishers.filter((publisher) => publisher.fingerprint !== args.fingerprint);
+        return trustedPublishers;
+      }
       if (command === "source_directory_fetch") {
         directoryFetches += 1;
         if (args.url !== "https://catalog.example.com/index.json") throw new Error("Unexpected directory URL");
+        if (directoryOffline) throw new Error("fixture offline");
         return {
           schemaVersion: 1,
           name: "Example Public Directory",
@@ -134,9 +148,29 @@ try {
   await page.getByRole("button", { name: "添加并加载目录", exact: true }).click();
   await page.getByText("Example Public Directory", { exact: true }).first().waitFor();
   await page.getByText("Public Domain Demo", { exact: true }).waitFor();
+  // Publisher enrolment is explicit and the UI displays the locally pinned key separately from directory metadata.
+  await page.getByRole("textbox", { name: "发布者 ID" }).fill("example-publisher");
+  await page.getByRole("textbox", { name: "发布者名称" }).fill("Example Publisher");
+  const publisherPublicKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const expectedFingerprint = createHash("sha256").update(Buffer.from(publisherPublicKey, "base64url")).digest("hex");
+  await page.getByRole("textbox", { name: "Ed25519 公钥（Base64URL）" }).fill(publisherPublicKey);
+  await page.getByRole("textbox", { name: "独立核对的 Fingerprint SHA-256（64 位十六进制，可带冒号）" }).fill(expectedFingerprint);
+  await page.getByRole("button", { name: "添加为可信发布者" }).click();
+  await page.getByText("Example Publisher", { exact: true }).last().waitFor();
+  assert.equal(await page.evaluate(() => window.__SOURCE_CENTER_FIXTURE__().trustedPublishers.length), 1);
+
+  // Retain the last known-good directory when the network fails; the user can keep browsing its cache.
+  await page.evaluate(() => window.__SOURCE_CENTER_FIXTURE_OFFLINE(true));
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  await page.getByText("同步失败，当前仍显示已保存的本地目录缓存").waitFor();
+  await page.getByText("Public Domain Demo", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("hghubx_source_directories_v1")), '["https://catalog.example.com/index.json"]');
+  const cache = JSON.parse(await page.evaluate(() => localStorage.getItem("hghubx_source_directory_cache_v1")));
+  assert.equal(cache["https://catalog.example.com/index.json"].catalog.name, "Example Public Directory");
+
+  // Import closes the Source Center panel, so hand-off is the final Source Center interaction.
   await page.getByRole("button", { name: "导入 Source", exact: true }).click();
   await page.waitForFunction(() => window.__SOURCE_CENTER_FIXTURE__().imports === 1);
-  assert.equal(await page.evaluate(() => localStorage.getItem("hghubx_source_directories_v1")), '["https://catalog.example.com/index.json"]');
 
   // The persisted strict/untrusted policy must invoke the native setting and update its state.
   const trustSwitch = page.getByRole("switch", { name: "允许安装未受信任的 Source" });
@@ -147,7 +181,7 @@ try {
   assert.equal(await trustSwitch.getAttribute("aria-checked"), "false");
 
   await context.close();
-  console.log("PASS: HTTPS directory validation, catalog loading/search rendering, package import hand-off, saved directory URL and source-trust policy toggle");
+  console.log("PASS: HTTPS directory validation, local catalog cache/offline fallback, publisher-key enrollment, package import hand-off, saved directory URL and source-trust policy toggle");
 } finally {
   if (browser) await browser.close();
   if (vite) await vite.close();

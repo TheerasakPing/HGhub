@@ -34,7 +34,6 @@ pub fn key_fingerprint(raw_pub: &[u8]) -> String {
     let hex = sha256_hex(raw_pub);
     hex.as_bytes()
         .chunks(2)
-        .take(8)
         .map(|c| std::str::from_utf8(c).unwrap_or("00"))
         .collect::<Vec<_>>()
         .join(":")
@@ -96,6 +95,34 @@ fn find_trusted_id_by_key<'a>(keys: &'a [(&'a str, &'a str)], pub_b64url: &str) 
 /// A self-signature proves package integrity, not publisher identity.
 pub fn verify_package(pkg: &SourcePackage, allow_untrusted: bool) -> Result<SignatureInfo, String> {
     verify_package_with_keys(pkg, allow_untrusted, TRUSTED_KEYS)
+}
+
+/// Verify against application keys and public keys the user has independently pinned.
+pub fn verify_package_with_trusted_keys(
+    pkg: &SourcePackage,
+    allow_untrusted: bool,
+    trusted_keys: &[(String, String)],
+) -> Result<SignatureInfo, String> {
+    let Some(signature) = pkg.signature.as_ref() else {
+        return verify_package_with_keys(pkg, allow_untrusted, TRUSTED_KEYS);
+    };
+    let embedded_key = signature.public_key.as_deref().map(str::trim);
+    let mut selected: Vec<(String, String)> = TRUSTED_KEYS.iter()
+        .map(|(id, key)| ((*id).to_string(), (*key).to_string()))
+        .collect();
+    for (publisher_id, public_key) in trusted_keys {
+        let pinned_match = match embedded_key {
+            Some(key) => key == public_key,
+            None => signature.key_id.trim() == publisher_id,
+        };
+        if pinned_match {
+            selected.push((signature.key_id.trim().to_string(), public_key.clone()));
+        }
+    }
+    let refs: Vec<(&str, &str)> = selected.iter()
+        .map(|(id, key)| (id.as_str(), key.as_str()))
+        .collect();
+    verify_package_with_keys(pkg, allow_untrusted, &refs)
 }
 
 pub(crate) fn verify_package_with_keys(

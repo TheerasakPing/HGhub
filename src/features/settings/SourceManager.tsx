@@ -498,6 +498,7 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
             <div className="min-w-0">
               <div className="text-[13px] font-semibold text-on">{tr("允许安装未受信任的 Source")}</div>
               <p className="text-[11px] text-mut">{tr("关闭后拒绝未签名或没有可信发布者密钥的自签名软件包")}</p>
+              <p className="text-[11px] text-mut">{tr("此设置只影响之后的安装和更新，不会自动停用已经安装的 Source")}</p>
             </div>
             <Toggle
               desktop
