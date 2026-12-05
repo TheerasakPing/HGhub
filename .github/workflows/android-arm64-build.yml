@@ -61,26 +61,37 @@ jobs:
           mkdir -p artifacts
           cp "$APK" "artifacts/HGhubX_${VERSION}_arm64.apk"
           stat -c '%n %s bytes' artifacts/*
-      - name: Sign APK with the release keystore
+      - name: Sign APK for preview installation
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          PREVIEW_KEY_ALIAS: ${{ secrets.PREVIEW_KEY_ALIAS }}
+          PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEY_PASSWORD: ${{ secrets.PREVIEW_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 KEY_ALIAS STORE_PASSWORD KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Missing Android signing secret: $name"
-              exit 1
-            fi
-          done
-          KS="$RUNNER_TEMP/release.keystore"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
-          BT="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
+          KS="$RUNNER_TEMP/preview.keystore"
           APK="artifacts/HGhubX_${VERSION}_arm64.apk"
           SIGNED="$RUNNER_TEMP/HGhubX_${VERSION}_arm64-signed.apk"
+          if [ -n "${PREVIEW_KEYSTORE_BASE64:-}" ] && [ -n "${PREVIEW_KEY_ALIAS:-}" ] && [ -n "${PREVIEW_KEYSTORE_PASSWORD:-}" ] && [ -n "${PREVIEW_KEY_PASSWORD:-}" ]; then
+            echo "Using configured stable preview signing key."
+            printf '%s' "$PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$KS"
+            KEY_ALIAS="$PREVIEW_KEY_ALIAS"
+            STORE_PASSWORD="$PREVIEW_KEYSTORE_PASSWORD"
+            KEY_PASSWORD="$PREVIEW_KEY_PASSWORD"
+            echo "SIGNING_MODE=stable-preview" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Preview signing secrets are not configured; generating a one-run debug key. This APK will install on a clean device, but a later build may not update it in place."
+            keytool -genkeypair -noprompt -keystore "$KS" -storetype JKS \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=HGhubX Preview,O=HGhubX,C=TH"
+            KEY_ALIAS="androiddebugkey"
+            STORE_PASSWORD="android"
+            KEY_PASSWORD="android"
+            echo "SIGNING_MODE=ephemeral-debug" >> "$GITHUB_ENV"
+          fi
+          BT="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
           "$APKSIGNER" sign \
             --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass "pass:$STORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" \
@@ -94,6 +105,7 @@ jobs:
             exit 1
           fi
           sha256sum "$APK" | tee artifacts/SHA256SUMS
+          echo "$SIGNING_MODE" > artifacts/SIGNING-MODE.txt
           stat -c '%n %s bytes' artifacts/*
       - uses: actions/upload-artifact@v7
         with:
