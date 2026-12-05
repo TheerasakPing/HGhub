@@ -1,0 +1,67 @@
+name: Android ARM64 Build
+run-name: "Android ARM64 · ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  CARGO_PROFILE_RELEASE_LTO: thin
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "4"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          cache: "false"
+      - uses: ./.github/actions/setup-android-sdk
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          key: android-arm64-preview
+      - name: Set version
+        run: |
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          node scripts/set-version.mjs "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Generate Android project
+        run: pnpm tauri android init --ci
+      - name: Build ARM64 release APK
+        run: pnpm tauri android build --apk --target aarch64
+      - name: Enforce APK size limit and verify package
+        run: |
+          set -euo pipefail
+          APK="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*release*.apk' | head -1)"
+          test -n "$APK"
+          SIZE="$(stat -c '%s' "$APK")"
+          echo "APK=$APK ($SIZE bytes)"
+          if [ "$SIZE" -ge 6000000 ]; then
+            echo "::error::APK is ${SIZE} bytes; limit is strictly below 6,000,000 bytes"
+            exit 1
+          fi
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/aapt" dump badging "$APK" | grep -m1 '^package:'
+          "$BT/aapt" dump badging "$APK" | grep -q "versionName='3.4.1'"
+          unzip -l "$APK" | grep 'lib/arm64-v8a/'
+          mkdir -p artifacts
+          cp "$APK" "artifacts/HGhubX_${VERSION}_arm64.apk"
+          sha256sum "artifacts/HGhubX_${VERSION}_arm64.apk" | tee artifacts/SHA256SUMS
+          stat -c '%n %s bytes' artifacts/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HGhubX-3.4.1-Android-ARM64
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
