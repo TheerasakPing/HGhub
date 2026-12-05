@@ -19,7 +19,7 @@
   [`src/shared/i18n/locales/zh-TW.ts`](../../src/shared/i18n/locales/zh-TW.ts)、
   [`src/shared/i18n/locales/en.ts`](../../src/shared/i18n/locales/en.ts)、
   [`src/shared/i18n/locales/th.ts`](../../src/shared/i18n/locales/th.ts)；词典与占位符校验
-  [`scripts/check-i18n.mjs`](../../scripts/check-i18n.mjs) 及浏览器切换/持久化回归
+  [`scripts/check-i18n.mjs`](../../scripts/check-i18n.mjs) 及桌面端与 Android 移动端语言入口、切换和重载持久化回归
   [`scripts/test-i18n.mjs`](../../scripts/test-i18n.mjs)。
 - 内容偏好：[`src/shared/model/contentPreferences.ts`](../../src/shared/model/contentPreferences.ts) 的
   `CONTENT_PREFERENCES_KEY`、`MAX_BLOCKED_TAGS`、`MAX_TAG_LENGTH`、`normalizeTag()`、

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Real Settings + App i18n regression in Chromium (mocked Tauri IPC, no upstream network):
 //   1. Default locale is zh-CN (ignores navigator.language).
-//   2. Switching to 繁體中文 / English in Settings updates UI immediately, updates <html lang>,
-//      persists hghubx_locale in localStorage, and survives reload.
-//   3. Switching back to 简体中文 restores Simplified Chinese cleanly.
+//   2. Desktop: switching to 繁體中文 / English updates UI and persists across reloads.
+//   3. Android mobile: General is expanded on first Settings entry; ไทย / English switch
+//      immediately, update <html lang>, persist hghubx_locale, and survive reloads.
+//   4. Switching back to 简体中文 restores Simplified Chinese cleanly.
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -91,9 +92,71 @@ try {
   await page.getByRole("heading", { name: "设置", exact: true }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem("hghubx_locale")), "zh-CN");
   assert.equal(external.length, 0, `Unexpected external requests: ${external.join(", ")}`);
-
-  console.log("PASS: i18n defaults to zh-CN, switches zh-TW/en/zh-CN in Settings, and persists across reload");
   await context.close();
+
+  // 5. Android mobile: the language picker must be visible without manually expanding General.
+  const mobileContext = await browser.newContext({
+    viewport: { width: 393, height: 873 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
+    userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
+  });
+  const mobileExternal = [];
+  await mobileContext.route("**/*", (route) => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.origin === new URL(origin).origin || requestUrl.hostname.endsWith(".localhost")) return route.continue();
+    mobileExternal.push(route.request().url());
+    return route.abort();
+  });
+  await mobileContext.addInitScript(installFixture, { theme: "dark", titles: ["ตัวอย่างซีรีส์"] });
+  await mobileContext.addInitScript(() => {
+    localStorage.setItem("hghubx_usage_agreement", JSON.stringify({
+      version: "2026-11-15-v1", accepted: true, acceptedAt: "2026-11-15T00:00:00.000Z",
+    }));
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} };
+  });
+
+  const mobilePage = await mobileContext.newPage();
+  await mobilePage.goto(origin, { waitUntil: "domcontentloaded" });
+  await mobilePage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await mobilePage.locator(".ios-mobile-nav").getByRole("button", { name: "我的", exact: true }).click();
+  const mobileSettingsButton = mobilePage.locator('[aria-label="设置"]');
+  await mobileSettingsButton.waitFor();
+  await mobileSettingsButton.click();
+  await mobilePage.getByRole("heading", { name: "设置", exact: true }).waitFor();
+  const mobileGeneral = mobilePage.locator("#settings-title-general");
+  assert.equal(await mobileGeneral.getAttribute("aria-expanded"), "true", "Android Settings must expose General by default");
+
+  // Switch to Thai and verify the live UI + persisted locale.
+  await mobilePage.getByRole("button", { name: "ไทย", exact: true }).click();
+  await mobilePage.waitForFunction(() => document.documentElement.lang === "th");
+  await mobilePage.getByRole("heading", { name: "การตั้งค่า", exact: true }).waitFor();
+  assert.equal(await mobilePage.evaluate(() => localStorage.getItem("hghubx_locale")), "th");
+
+  // Reload, re-enter Settings through the translated Android navigation, and verify Thai persists.
+  await mobilePage.reload({ waitUntil: "domcontentloaded" });
+  await mobilePage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await mobilePage.waitForFunction(() => document.documentElement.lang === "th");
+  await mobilePage.locator(".ios-mobile-nav").getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await mobilePage.locator('[aria-label="การตั้งค่า"]').click();
+  await mobilePage.getByRole("heading", { name: "การตั้งค่า", exact: true }).waitFor();
+  assert.equal(await mobilePage.locator("#settings-title-general").getAttribute("aria-expanded"), "true");
+
+  // Switch to English, then reload and verify the English mobile Settings entry remains usable.
+  await mobilePage.getByRole("button", { name: "English", exact: true }).click();
+  await mobilePage.waitForFunction(() => document.documentElement.lang === "en");
+  await mobilePage.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  assert.equal(await mobilePage.evaluate(() => localStorage.getItem("hghubx_locale")), "en");
+  await mobilePage.reload({ waitUntil: "domcontentloaded" });
+  await mobilePage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await mobilePage.waitForFunction(() => document.documentElement.lang === "en");
+  await mobilePage.locator(".ios-mobile-nav").getByRole("button", { name: "Profile", exact: true }).click();
+  await mobilePage.locator('[aria-label="Settings"]').click();
+  await mobilePage.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  assert.equal(await mobilePage.locator("#settings-title-general").getAttribute("aria-expanded"), "true");
+  assert.equal(await mobilePage.getByRole("button", { name: "English", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(mobileExternal.length, 0, `Unexpected mobile external requests: ${mobileExternal.join(", ")}`);
+  await mobileContext.close();
+
+  console.log("PASS: desktop zh-TW/en/zh-CN and Android ไทย/en Settings visibility, switching, <html lang>, and persistence across reload");
 } finally {
   if (browser) await browser.close();
   if (vite) await vite.close();
