@@ -51,7 +51,7 @@
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "2.5.0",
     "clsx": "2.1.1",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "hls.js": "1.6.19",
     "jsqr": "^1.4.0",
     "pinyin-pro": "3.29.5",
