@@ -27,7 +27,7 @@ async function migrationMarkers(): Promise<unknown[]> {
 /** Run only in the isolated browser profile supplied by the remote TV scenario. */
 export async function runTvLibraryTests() {
   passed=0;
-  const fixture=(window as unknown as {__tvFixture:{failAck?:boolean}}).__tvFixture;
+  const fixture=(window as unknown as {__tvFixture:{migrationAckCalls:number}}).__tvFixture;
   assert(fixture, "native IPC fixture is required");
   const identity={origin:"https://library.fixture.invalid",user_id:17};
   const guest={favs:[7,7],postFavs:[7],history:[
@@ -60,9 +60,10 @@ export async function runTvLibraryTests() {
   assert(localStorage.getItem("hghubx_app_v1")===guestRaw,"guest source must be untouched");
   assert(localStorage.getItem("hghubx_accounts_v1")===accountRaw,"account source must be untouched");
 
-  // Native acknowledgement may fail after the atomic frontend commit.
-  fixture.failAck=true;
-  await rejects(()=>initializeLibrary(identity),"native acknowledgement failure must remain retryable");
+  // The IndexedDB transaction owns both the imported rows and its completion marker.
+  // No unregistered native acknowledgement IPC is part of this migration contract.
+  await initializeLibrary(identity);
+  assert(fixture.migrationAckCalls===0,"atomic migration must not invoke obsolete native acknowledgement IPC");
   const rows=await listLibrary(), byKey=new Map(rows.map(row=>[row.key,row]));
   assert(rows.length===4,"only exact current account and preferred guest cache are imported");
   assert(byKey.has("video:7")&&byKey.has("post:7"),"same numeric video/post IDs remain distinct");
@@ -74,11 +75,14 @@ export async function runTvLibraryTests() {
 
   await setFavorite(seven.content,false);
   await clearHistory();
-  fixture.failAck=false;
+  // Re-running initialization after a committed marker is idempotent; it must not
+  // re-import removed rows or recreate cleared playback progress.
   await initializeLibrary(identity);
   const afterRetry=await listLibrary();
-  assert(!afterRetry.some(row=>row.key==="video:7"),"ack retry must not restore a removed favorite");
-  assert(afterRetry.every(row=>!row.progress),"ack retry must not restore cleared history");
+  assert(!afterRetry.some(row=>row.key==="video:7"),"idempotent initialization must not restore a removed favorite");
+  assert(afterRetry.every(row=>!row.progress),"idempotent initialization must not restore cleared history");
+  assert((await migrationMarkers()).length===1,"re-initialization must retain exactly one durable completion marker");
+  assert(fixture.migrationAckCalls===0,"migration must never call the obsolete native acknowledgement IPC");
 
   const post:TvContent & {video_url:string}={kind:"post",id:7,title:"Mixed 123",cover:"",tags:[],hot:1,video_url:"https://temporary.fixture.invalid/expired.m3u8"};
   const progress={key:contentKey(post),content:post,part:"4",seconds:12,duration:90,updatedAt:400};

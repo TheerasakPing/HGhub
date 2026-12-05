@@ -450,11 +450,32 @@ try {
     await page.locator('[data-tv-region="home-推荐"] [data-tv-focus="video:1"]').waitFor();
     await activate(page, "video:1");
     await activate(page, "detail:video:1:part:1");
-    await page.waitForFunction(() => {
-      const video = document.querySelector("video");
-      const canvas = document.querySelector("canvas[data-picture-enhancement]");
-      return Boolean(video && video.currentTime > 0.1 && canvas?.dataset.pictureEnhancement === "enhanced" && Number(canvas.dataset.frames || 0) > 0);
-    }, null, { timeout: 15000 });
+    try {
+      await page.waitForFunction(() => {
+        const video = document.querySelector("video");
+        const canvas = document.querySelector("canvas[data-picture-enhancement]");
+        return Boolean(video && video.currentTime > 0.1 && canvas?.dataset.pictureEnhancement === "enhanced" && Number(canvas.dataset.frames || 0) > 0);
+      }, null, { timeout: 15000 });
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => {
+        const video = document.querySelector("video");
+        const canvas = document.querySelector("canvas[data-picture-enhancement]");
+        const host = video?.parentElement;
+        return {
+          preference: localStorage.getItem("hghubx_tv_playback_v1"),
+          video: video ? { currentTime: video.currentTime, readyState: video.readyState, paused: video.paused,
+            ended: video.ended, width: video.videoWidth, height: video.videoHeight, clientWidth: video.clientWidth,
+            clientHeight: video.clientHeight, error: video.error?.code ?? null } : null,
+          canvas: canvas ? { mode: canvas.dataset.pictureEnhancement, frames: canvas.dataset.frames ?? null,
+            display: getComputedStyle(canvas).display, width: canvas.width, height: canvas.height,
+            clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight } : null,
+          host: host ? { width: host.getBoundingClientRect().width, height: host.getBoundingClientRect().height,
+            isolation: getComputedStyle(host).isolation } : null,
+          errors: window.__tvFixture?.unknown ?? [],
+        };
+      });
+      throw new Error(`TV picture enhancement did not produce frames: ${JSON.stringify(diagnostic)}; ${String(error)}`);
+    }
     await page.waitForFunction(() => document.querySelector(".tv-player-controls")?.hidden === true, null, { timeout: 10000 });
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector(".tv-player-controls")?.hidden === false && document.activeElement?.getAttribute("data-tv-focus") === "player:play");

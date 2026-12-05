@@ -13,7 +13,7 @@ export function installTvFixture({ accepted = false, legacy, contentPreferences,
     score: 8.5, episode_count: 2, total_episodes: 2, hot: 100 - index, like_count: 0, collect_count: 0, comment_count: 0, is_finished: true, is_original: 0,
     description: "遥控器回归用故事简介", author: { id: 1, name: "Fixture" } }));
   const posts = Array.from({ length: 6 }, (_, index) => ({ id: index + 1, title: `我的时间视频${index + 1}`, cover: `${base}/post/${index + 1}`, tags: ["视频"], hot: 20 - index, video_url: "" }));
-  const fixture = { base, cards, posts, calls: [], unknown: [], failAck: false, failPosts: false, postActive: 0, postMax: 0, startupReady: 0, keyboardListeners: 0,
+  const fixture = { base, cards, posts, calls: [], unknown: [], migrationAckCalls: 0, failPosts: false, postActive: 0, postMax: 0, startupReady: 0, keyboardListeners: 0,
     detailDelay, failDetailIds, detailActive: 0, detailMax: 0, heldDetailIds, detailReleases: [],
     releaseDetails() { const releases = fixture.detailReleases.splice(0); releases.forEach(release => release()); },
     nativeListeners: 0, exits: 0, catalogMode: "normal", holdCatalog: false, releaseCatalog: null, failPostIds: [], backChannel: null,
@@ -44,7 +44,7 @@ export function installTvFixture({ accepted = false, legacy, contentPreferences,
       if (command === "plugin:app|remove_listener") return null;
       if (command === "plugin:app|exit") { fixture.exits++; return null; }
       if (command === "app_boot") return { base: fixture.base, user: null, logged_in: false, local_mode: true, pending_migration_identity: null };
-      if (command === "tv_migration_complete") { if (fixture.failAck) throw new Error("fixture acknowledgement interrupted"); return null; }
+      if (command === "tv_migration_complete") { fixture.migrationAckCalls++; return null; }
       if (command === "line_state") return { base: fixture.base, default: base, fixed: [{ name: "测试线路", url: base }] };
       if (command === "line_health") return { base: fixture.base, ok: true, ms: 1, status: 200 };
       if (command === "proxy_state") return { mode: "off", url: "", effective: null, system_proxy: false, env_proxy: false };

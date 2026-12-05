@@ -2,6 +2,51 @@ import { useSyncExternalStore } from "react";
 import { tr } from "../shared/i18n";
 
 export const TV_PIN_KEY = "hghubx_tv_pin_v1";
+export const TV_PIN_ATTEMPTS_KEY = "hghubx_tv_pin_attempts_v1";
+export const TV_PIN_MAX_ATTEMPTS = 5;
+export const TV_PIN_COOLDOWN_MS = 15_000;
+
+export type TvPinAttemptState = { failures: number; blockedUntil: number };
+
+export function readTvPinAttempts(): TvPinAttemptState {
+  try {
+    const value = JSON.parse(localStorage.getItem(TV_PIN_ATTEMPTS_KEY) || "null") as
+      | { version?: number; failures?: number; blockedUntil?: number } | null;
+    if (!value || value.version !== 1 || !Number.isSafeInteger(value.failures)
+      || !Number.isFinite(value.blockedUntil) || (value.failures ?? -1) < 0
+      || (value.failures ?? TV_PIN_MAX_ATTEMPTS) >= TV_PIN_MAX_ATTEMPTS
+      || (value.blockedUntil ?? -1) < 0) return { failures: 0, blockedUntil: 0 };
+    if ((value.blockedUntil ?? 0) <= Date.now()) return { failures: value.failures ?? 0, blockedUntil: 0 };
+    return { failures: value.failures ?? 0, blockedUntil: value.blockedUntil ?? 0 };
+  } catch {
+    return { failures: 0, blockedUntil: 0 };
+  }
+}
+
+function writeTvPinAttempts(state: TvPinAttemptState): void {
+  const serialized = JSON.stringify({ version: 1, ...state });
+  try {
+    localStorage.setItem(TV_PIN_ATTEMPTS_KEY, serialized);
+    if (localStorage.getItem(TV_PIN_ATTEMPTS_KEY) !== serialized) throw new Error("readback mismatch");
+  } catch {
+    throw new Error(tr("启动密码尝试记录保存失败，请检查存储空间后重试"));
+  }
+}
+
+export function recordTvPinFailure(): TvPinAttemptState {
+  const current = readTvPinAttempts();
+  if (current.blockedUntil > Date.now()) return current;
+  const failures = current.failures + 1;
+  const next = failures >= TV_PIN_MAX_ATTEMPTS
+    ? { failures: 0, blockedUntil: Date.now() + TV_PIN_COOLDOWN_MS }
+    : { failures, blockedUntil: 0 };
+  writeTvPinAttempts(next);
+  return next;
+}
+
+export function resetTvPinAttempts(): void {
+  writeTvPinAttempts({ failures: 0, blockedUntil: 0 });
+}
 
 type StoredPin = {
   version: 1;
@@ -67,12 +112,12 @@ function sha256Hex(ascii: string): string {
 }
 
 function randomSalt(): string {
-  const bytes = new Uint8Array(16);
-  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+    throw new Error(tr("此设备不支持安全随机数，无法启用启动密码"));
   }
+  const bytes = new Uint8Array(16);
+  try { crypto.getRandomValues(bytes); }
+  catch { throw new Error(tr("安全随机数生成失败，无法启用启动密码")); }
   return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -165,6 +210,7 @@ export function enableTvPin(pin: string): void {
   const salt = randomSalt();
   const next: StoredPin = { version: 1, enabled: true, salt, hash: digestPin(salt, pin) };
   writeStoredPin(next);
+  resetTvPinAttempts();
   stored = next;
   sessionUnlocked = true;
   emit();
@@ -173,6 +219,7 @@ export function enableTvPin(pin: string): void {
 export function disableTvPin(): void {
   const next: StoredPin = { version: 1, enabled: false, salt: "", hash: "" };
   writeStoredPin(next);
+  resetTvPinAttempts();
   stored = next;
   sessionUnlocked = true;
   emit();

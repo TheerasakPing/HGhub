@@ -43,6 +43,25 @@ pub struct SourceStateSnapshot {
     pub sources: Vec<InstalledSourceSummary>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustedPublisherRecord {
+    pub id: String,
+    pub name: String,
+    pub public_key: String,
+    pub fingerprint: String,
+    pub added_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustedPublisherSummary {
+    pub id: String,
+    pub name: String,
+    pub fingerprint: String,
+    pub added_at: u64,
+}
+
 fn default_allow_untrusted() -> bool {
     true
 }
@@ -52,6 +71,8 @@ struct RegistryFile {
     active_source_id: Option<String>,
     #[serde(default = "default_allow_untrusted")]
     allow_untrusted: bool,
+    #[serde(default)]
+    trusted_publishers: Vec<TrustedPublisherRecord>,
     records: HashMap<String, StoredRecord>,
 }
 
@@ -60,6 +81,7 @@ impl Default for RegistryFile {
         Self {
             active_source_id: None,
             allow_untrusted: true,
+            trusted_publishers: Vec::new(),
             records: HashMap::new(),
         }
     }
@@ -240,6 +262,71 @@ impl SourceStore {
         Self::save_registry(&g)?;
         drop(g);
         Ok(self.snapshot())
+    }
+
+    pub fn trusted_publishers(&self) -> Vec<TrustedPublisherSummary> {
+        let g = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        let mut publishers: Vec<TrustedPublisherSummary> = g.registry.trusted_publishers.iter().map(|p| {
+            TrustedPublisherSummary {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                fingerprint: p.fingerprint.clone(),
+                added_at: p.added_at,
+            }
+        }).collect();
+        publishers.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        publishers
+    }
+
+    pub fn trusted_publisher_keys(&self) -> Vec<(String, String)> {
+        self.inner.read().unwrap_or_else(|e| e.into_inner())
+            .registry.trusted_publishers.iter()
+            .map(|p| (p.id.clone(), p.public_key.clone()))
+            .collect()
+    }
+
+    pub fn add_trusted_publisher(
+        &self,
+        id: String,
+        name: String,
+        public_key: String,
+        fingerprint: String,
+    ) -> Result<Vec<TrustedPublisherSummary>, String> {
+        let mut g = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        if g.registry.trusted_publishers.len() >= 100 {
+            return Err("เพิ่ม Trusted Publisher ได้สูงสุด 100 รายการ".into());
+        }
+        if g.registry.trusted_publishers.iter().any(|p| p.id == id || p.fingerprint == fingerprint) {
+            return Err("Trusted Publisher ID หรือ Fingerprint นี้มีอยู่แล้ว".into());
+        }
+        g.registry.trusted_publishers.push(TrustedPublisherRecord {
+            id,
+            name,
+            public_key,
+            fingerprint,
+            added_at: unix_secs(),
+        });
+        if let Err(error) = Self::save_registry(&g) {
+            g.registry.trusted_publishers.pop();
+            return Err(error);
+        }
+        drop(g);
+        Ok(self.trusted_publishers())
+    }
+
+    pub fn remove_trusted_publisher(&self, fingerprint: &str) -> Result<Vec<TrustedPublisherSummary>, String> {
+        let mut g = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        let previous = g.registry.trusted_publishers.clone();
+        g.registry.trusted_publishers.retain(|p| p.fingerprint != fingerprint);
+        if g.registry.trusted_publishers.len() == previous.len() {
+            return Err("ไม่พบ Trusted Publisher ที่ต้องการนำออก".into());
+        }
+        if let Err(error) = Self::save_registry(&g) {
+            g.registry.trusted_publishers = previous;
+            return Err(error);
+        }
+        drop(g);
+        Ok(self.trusted_publishers())
     }
 
     pub fn active_package(&self) -> Option<SourcePackage> {

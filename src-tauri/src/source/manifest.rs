@@ -98,6 +98,48 @@ pub struct SourceCapabilities {
     pub lines: bool,
 }
 
+impl SourceCapabilities {
+    /// Whether an optional plugin method is part of the capability contract.
+    /// Core methods and internal health probes remain callable independently.
+    pub fn supports_method(&self, method: &str) -> bool {
+        match method {
+            "init" | "detail" | "originalVideos" | "discoverMirrors" | "probeLine" | "authErr"
+            | "httpErr" => true,
+            "home" => self.home,
+            "search" => self.search,
+            // The v1 contract uses catalog.rankings for both rank and searchHot.
+            "searchHot" => self.catalog.rankings,
+            "playback" => self.playback.hls || self.playback.mp4,
+            "category" => self.catalog.categories,
+            "topics" | "topic" => self.catalog.topics.unwrap_or(self.catalog.categories),
+            "tags" | "hotTags" | "tagVideos" => self.catalog.tags,
+            "rank" => self.catalog.rankings,
+            "popularAuthors" => self.catalog.authors,
+            "related" => self.detail.related,
+            "comments" => self.detail.comments,
+            "posts" | "post" | "postPlayback" | "postCategories" | "postCategory" => self.posts,
+            "postTag" => self.posts,
+            "postComments" => self.posts && self.detail.comments,
+            "postLike" | "postCollect" => self.posts && self.account,
+            "commentSend" => self.detail.comments && self.account,
+            "user" | "userStats" | "userVideos" => self.catalog.authors || self.account,
+            "following"
+            | "login"
+            | "register"
+            | "me"
+            | "logout"
+            | "accountHistory"
+            | "accountHistoryRecord"
+            | "accountHistoryDelete"
+            | "like"
+            | "collect"
+            | "follow" => self.account,
+            // New host methods must be mapped above before a plugin can execute them.
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageDecryptConfig {
@@ -331,9 +373,17 @@ pub fn semver_gt(candidate: &str, current: &str) -> bool {
 pub fn is_safe_id(id: &str) -> bool {
     (3..=96).contains(&id.len())
         && !id.contains("..")
-        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_'))
-        && id.as_bytes().first().is_some_and(|b| b.is_ascii_alphanumeric())
-        && id.as_bytes().last().is_some_and(|b| b.is_ascii_alphanumeric())
+        && id.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
+        })
+        && id
+            .as_bytes()
+            .first()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
+        && id
+            .as_bytes()
+            .last()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
 }
 
 fn validate_origin_list(label: &str, list: &[String], max: usize) -> Result<(), String> {
@@ -351,7 +401,9 @@ fn validate_origin_list(label: &str, list: &[String], max: usize) -> Result<(), 
 }
 
 pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
-    if pkg.schema_version != CURRENT_SCHEMA_VERSION || pkg.manifest.schema_version != CURRENT_SCHEMA_VERSION {
+    if pkg.schema_version != CURRENT_SCHEMA_VERSION
+        || pkg.manifest.schema_version != CURRENT_SCHEMA_VERSION
+    {
         return Err(format!(
             "不支持的视频源格式版本（schemaVersion={}，当前支持 {}）",
             pkg.schema_version, CURRENT_SCHEMA_VERSION
@@ -366,7 +418,12 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
     if !is_safe_id(&pkg.manifest.id) {
         return Err("视频源 id 无效：仅允许 3~96 位小写字母、数字、点、横杠或下划线".into());
     }
-    if parse_semver(&pkg.manifest.version).is_none() || pkg.manifest.version.len() > 32 || pkg.manifest.version.contains("..") || pkg.manifest.version.contains('/') || pkg.manifest.version.contains('\\') {
+    if parse_semver(&pkg.manifest.version).is_none()
+        || pkg.manifest.version.len() > 32
+        || pkg.manifest.version.contains("..")
+        || pkg.manifest.version.contains('/')
+        || pkg.manifest.version.contains('\\')
+    {
         return Err("视频源版本号必须符合语义化版本（如 1.0.0）".into());
     }
     let name = pkg.manifest.name.trim();
@@ -379,7 +436,10 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
             pkg.manifest.runtime.kind
         ));
     }
-    if pkg.manifest.runtime.entry.contains("..") || pkg.manifest.runtime.entry.starts_with('/') || pkg.manifest.runtime.entry.starts_with('\\') {
+    if pkg.manifest.runtime.entry.contains("..")
+        || pkg.manifest.runtime.entry.starts_with('/')
+        || pkg.manifest.runtime.entry.starts_with('\\')
+    {
         return Err("runtime.entry 包含非法路径".into());
     }
     let caps = &pkg.manifest.capabilities;
@@ -396,11 +456,28 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
     if pkg.code.len() > MAX_CODE_BYTES {
         return Err("视频源脚本超出大小上限（最大 256 KB）".into());
     }
-    validate_origin_list("network.origins", &pkg.manifest.network.origins, MAX_ORIGINS)?;
-    validate_origin_list("network.mediaOrigins", &pkg.manifest.network.media_origins, MAX_ORIGINS)?;
-    validate_origin_list("network.publishOrigins", &pkg.manifest.network.publish_origins, MAX_ORIGINS)?;
+    validate_origin_list(
+        "network.origins",
+        &pkg.manifest.network.origins,
+        MAX_ORIGINS,
+    )?;
+    validate_origin_list(
+        "network.mediaOrigins",
+        &pkg.manifest.network.media_origins,
+        MAX_ORIGINS,
+    )?;
+    validate_origin_list(
+        "network.publishOrigins",
+        &pkg.manifest.network.publish_origins,
+        MAX_ORIGINS,
+    )?;
     validate_origin_list("updateUrls", &pkg.update_urls, MAX_UPDATE_URLS)?;
-    if let Some(dec) = pkg.manifest.media.as_ref().and_then(|m| m.image_decrypt.as_ref()) {
+    if let Some(dec) = pkg
+        .manifest
+        .media
+        .as_ref()
+        .and_then(|m| m.image_decrypt.as_ref())
+    {
         parse_image_decrypt_bytes(dec)?;
     }
     if let Some(cat) = pkg.manifest.catalog.as_ref() {
@@ -421,7 +498,8 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
             }
             if let Some(icon) = sc.icon.as_deref() {
                 let ic = icon.trim();
-                if ic.is_empty() || ic.chars().count() > 24 || ic.contains('<') || ic.contains('>') {
+                if ic.is_empty() || ic.chars().count() > 24 || ic.contains('<') || ic.contains('>')
+                {
                     return Err("catalog.shortcuts.icon 无效".into());
                 }
             }
@@ -449,7 +527,8 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
             }
             if let Some(icon) = ch.icon.as_deref() {
                 let ic = icon.trim();
-                if ic.is_empty() || ic.chars().count() > 24 || ic.contains('<') || ic.contains('>') {
+                if ic.is_empty() || ic.chars().count() > 24 || ic.contains('<') || ic.contains('>')
+                {
                     return Err("catalog.channels.icon 无效".into());
                 }
             }
@@ -460,7 +539,10 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
                 return Err("catalog.channels.sorts 条目无效".into());
             }
             if let Some(preview) = &ch.preview {
-                if preview.limit.is_some_and(|limit| !(1..=20).contains(&limit)) {
+                if preview
+                    .limit
+                    .is_some_and(|limit| !(1..=20).contains(&limit))
+                {
                     return Err("catalog.channels.preview.limit 需在 1~20 之间".into());
                 }
                 for (name, value) in [
@@ -471,12 +553,20 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
                 ] {
                     if let Some(text) = value {
                         let text = text.trim();
-                        if text.is_empty() || text.chars().count() > 64 || text.contains('<') || text.contains('>') {
+                        if text.is_empty()
+                            || text.chars().count() > 64
+                            || text.contains('<')
+                            || text.contains('>')
+                        {
                             return Err(format!("catalog.channels.preview.{name} 无效"));
                         }
                     }
                 }
-                if preview.more_kind.as_deref().is_some_and(|kind| !matches!(kind, "channel" | "ranks")) {
+                if preview
+                    .more_kind
+                    .as_deref()
+                    .is_some_and(|kind| !matches!(kind, "channel" | "ranks"))
+                {
                     return Err("catalog.channels.preview.moreKind 无效".into());
                 }
             }
@@ -541,5 +631,186 @@ mod catalog_sort_tests {
                 default: true
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod capability_contract_tests {
+    use super::{
+        CatalogCapabilities, DetailCapabilities, PlaybackCapabilities, SourceCapabilities,
+    };
+
+    fn fixture() -> SourceCapabilities {
+        SourceCapabilities {
+            home: true,
+            search: true,
+            catalog: CatalogCapabilities {
+                categories: true,
+                topics: Some(false),
+                tags: false,
+                rankings: true,
+                authors: false,
+            },
+            detail: DetailCapabilities {
+                episodes: true,
+                related: false,
+                comments: true,
+            },
+            playback: PlaybackCapabilities {
+                hls: false,
+                mp4: false,
+                subtitles: false,
+            },
+            posts: false,
+            account: true,
+            lines: false,
+        }
+    }
+
+    #[test]
+    fn optional_methods_follow_declared_capabilities() {
+        let caps = fixture();
+        for method in [
+            "home",
+            "search",
+            "searchHot",
+            "category",
+            "comments",
+            "login",
+            "register",
+            "me",
+            "logout",
+            "accountHistory",
+            "accountHistoryRecord",
+            "accountHistoryDelete",
+            "like",
+            "collect",
+            "follow",
+            "commentSend",
+            "user",
+            "userStats",
+            "userVideos",
+        ] {
+            assert!(
+                caps.supports_method(method),
+                "{method} should be enabled by the fixture"
+            );
+        }
+        for method in [
+            "topics",
+            "topic",
+            "tags",
+            "hotTags",
+            "tagVideos",
+            "popularAuthors",
+            "related",
+            "posts",
+            "post",
+            "postPlayback",
+            "postCategories",
+            "postCategory",
+            "postTag",
+            "postComments",
+            "postLike",
+            "postCollect",
+            "playback",
+            "unknownFutureMethod",
+        ] {
+            assert!(
+                !caps.supports_method(method),
+                "{method} must be blocked when its capability is absent"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_topics_omission_follows_category_capability() {
+        let mut caps = fixture();
+        caps.catalog.topics = None;
+        assert!(caps.supports_method("topics"));
+        caps.catalog.categories = false;
+        assert!(!caps.supports_method("topics"));
+    }
+
+    #[test]
+    fn home_search_and_ranking_flags_are_enforced_independently() {
+        let mut caps = fixture();
+        caps.home = false;
+        assert!(!caps.supports_method("home"));
+        assert!(caps.supports_method("search"));
+        assert!(caps.supports_method("searchHot"));
+        caps.catalog.rankings = false;
+        assert!(!caps.supports_method("rank"));
+        assert!(
+            !caps.supports_method("searchHot"),
+            "searchHot follows the v1 rankings capability"
+        );
+        caps.catalog.rankings = true;
+        caps.search = false;
+        assert!(!caps.supports_method("search"));
+        assert!(
+            caps.supports_method("searchHot"),
+            "searchHot remains independently gated by rankings"
+        );
+    }
+
+    #[test]
+    fn dependent_methods_require_all_declared_capabilities() {
+        let mut caps = fixture();
+        assert!(!caps.supports_method("postLike"));
+        assert!(!caps.supports_method("postCollect"));
+        assert!(!caps.supports_method("postComments"));
+        assert!(caps.supports_method("commentSend"));
+
+        caps.account = false;
+        assert!(
+            !caps.supports_method("commentSend"),
+            "sending comments requires account"
+        );
+        caps.posts = true;
+        caps.detail.comments = false;
+        assert!(
+            !caps.supports_method("postComments"),
+            "post comments require detail.comments"
+        );
+        assert!(
+            !caps.supports_method("commentSend"),
+            "sending comments requires detail.comments"
+        );
+        assert!(
+            !caps.supports_method("postLike"),
+            "post interactions require account"
+        );
+
+        caps.detail.comments = true;
+        assert!(caps.supports_method("postComments"));
+        caps.account = true;
+        assert!(caps.supports_method("postLike"));
+        assert!(caps.supports_method("postCollect"));
+        assert!(caps.supports_method("commentSend"));
+        assert!(
+            caps.supports_method("postTag"),
+            "post tags are governed by posts capability"
+        );
+        assert!(
+            !caps.supports_method("unknownFutureMethod"),
+            "unknown host methods fail closed"
+        );
+    }
+
+    #[test]
+    fn core_and_internal_probe_methods_remain_available() {
+        let caps = fixture();
+        for method in [
+            "init",
+            "detail",
+            "originalVideos",
+            "discoverMirrors",
+            "probeLine",
+            "authErr",
+            "httpErr",
+        ] {
+            assert!(caps.supports_method(method), "{method} is core/internal");
+        }
     }
 }

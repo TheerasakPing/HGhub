@@ -34,7 +34,6 @@ pub fn key_fingerprint(raw_pub: &[u8]) -> String {
     let hex = sha256_hex(raw_pub);
     hex.as_bytes()
         .chunks(2)
-        .take(8)
         .map(|c| std::str::from_utf8(c).unwrap_or("00"))
         .collect::<Vec<_>>()
         .join(":")
@@ -92,20 +91,51 @@ fn find_trusted_id_by_key<'a>(keys: &'a [(&'a str, &'a str)], pub_b64url: &str) 
         .map(|(id, _)| *id)
 }
 
-/// Verify package integrity when a signature is present.
-/// Unsigned and self-signed community sources are allowed freely (no built-in gatekeeping);
-/// a tampered/corrupted signature is still rejected.
+/// Test-only convenience wrapper for the empty built-in trust store.
+/// Production imports must use `verify_package_with_trusted_keys` so user-pinned keys apply.
+#[cfg(test)]
 pub fn verify_package(pkg: &SourcePackage, allow_untrusted: bool) -> Result<SignatureInfo, String> {
     verify_package_with_keys(pkg, allow_untrusted, TRUSTED_KEYS)
 }
 
+/// Verify against application keys and public keys the user has independently pinned.
+pub fn verify_package_with_trusted_keys(
+    pkg: &SourcePackage,
+    allow_untrusted: bool,
+    trusted_keys: &[(String, String)],
+) -> Result<SignatureInfo, String> {
+    let Some(signature) = pkg.signature.as_ref() else {
+        return verify_package_with_keys(pkg, allow_untrusted, TRUSTED_KEYS);
+    };
+    let embedded_key = signature.public_key.as_deref().map(str::trim);
+    let mut selected: Vec<(String, String)> = TRUSTED_KEYS.iter()
+        .map(|(id, key)| ((*id).to_string(), (*key).to_string()))
+        .collect();
+    for (publisher_id, public_key) in trusted_keys {
+        let pinned_match = match embedded_key {
+            Some(key) => key == public_key,
+            None => signature.key_id.trim() == publisher_id,
+        };
+        if pinned_match {
+            selected.push((signature.key_id.trim().to_string(), public_key.clone()));
+        }
+    }
+    let refs: Vec<(&str, &str)> = selected.iter()
+        .map(|(id, key)| (id.as_str(), key.as_str()))
+        .collect();
+    verify_package_with_keys(pkg, allow_untrusted, &refs)
+}
+
 pub(crate) fn verify_package_with_keys(
     pkg: &SourcePackage,
-    _allow_untrusted: bool,
+    allow_untrusted: bool,
     trusted_keys: &[(&str, &str)],
 ) -> Result<SignatureInfo, String> {
     let payload = canonical_payload(pkg);
     let Some(sig) = &pkg.signature else {
+        if !allow_untrusted {
+            return Err("Source นี้ไม่มีลายเซ็น ผู้ใช้ปิดการติดตั้ง Source ที่ไม่ผ่านการยืนยันไว้".into());
+        }
         return Ok(SignatureInfo {
             status: "unsigned".into(),
             key_id: String::new(),
@@ -141,6 +171,11 @@ pub(crate) fn verify_package_with_keys(
                 fingerprint: fp,
             });
         }
+        if !allow_untrusted {
+            return Err(format!(
+                "Source มีลายเซ็นแต่ผู้เผยแพร่ยังไม่อยู่ในรายการที่เชื่อถือได้ (Fingerprint: {fp})"
+            ));
+        }
         return Ok(SignatureInfo {
             status: "self_signed".into(),
             key_id: sig.key_id.trim().to_string(),
@@ -148,11 +183,7 @@ pub(crate) fn verify_package_with_keys(
         });
     }
 
-    Ok(SignatureInfo {
-        status: "unsigned".into(),
-        key_id: sig.key_id.trim().to_string(),
-        fingerprint: String::new(),
-    })
+    Err("Source มีข้อมูลลายเซ็นแต่ไม่มี public key ที่ตรวจสอบได้".into())
 }
 
 #[cfg(test)]

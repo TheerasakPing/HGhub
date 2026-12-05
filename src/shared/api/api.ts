@@ -162,6 +162,12 @@ export const api = {
   securitySet: (strict: boolean) => call<boolean>("security_set", { strict }),
   login: (username: string, password: string, reauth?: AccountIdentity & { credentialOrigin: string }) =>
     call<AccountSnapshot>("api_login", { username, password, ...reauth }),
+  accountCredentialSave: (username: string, password: string, identity: AccountIdentity, credentialOrigin = identity.expectedOrigin) =>
+    call<void>("api_account_credential_save", { username, password, expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin, credentialOrigin }),
+  accountCredentialClear: (identity: AccountIdentity) =>
+    call<void>("api_account_credential_clear", { expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin }),
+  accountRelogin: (identity: AccountIdentity) =>
+    call<AccountSnapshot>("api_account_relogin", { expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin }),
   register: (username: string, password: string, email = "") =>
     call<AccountSnapshot>("api_register", { username, password, email }),
   logout: (identity?: AccountIdentity) => call<{ ok: boolean }>("api_logout", identity ? { expectedUserId: identity.expectedUserId, expectedOrigin: identity.expectedOrigin } : {}),
@@ -272,6 +278,12 @@ export const api = {
   proxyTest: (mode: ProxyMode, url: string) => call<ProxyProbe>("proxy_test", { mode, url }),
 
   /* 视频源插件（QuickJS 沙箱 + 剪贴板口令 / JSON / 链接导入） */
+  sourceDirectoryFetch: (url: string) => call<SourceDirectoryCatalog>("source_directory_fetch", { url }),
+  sourceTrustedPublishers: () => call<TrustedPublisherSummary[]>("source_trusted_publishers"),
+  sourceTrustPublisher: (id: string, name: string, publicKey: string, expectedFingerprint: string) =>
+    call<TrustedPublisherSummary[]>("source_trust_publisher", { id, name, publicKey, expectedFingerprint }),
+  sourceUntrustPublisher: (fingerprint: string) =>
+    call<TrustedPublisherSummary[]>("source_untrust_publisher", { fingerprint }),
   sourceState: () => call<SourceStateSnapshot>("source_state"),
   sourceImport: (input: string, activate = false) =>
     call<InstalledSourceSummary>("source_import", { input, activate }),
@@ -486,6 +498,35 @@ export type SourceStateSnapshot = {
   activeSourceId: string | null;
   allowUntrusted: boolean;
   sources: InstalledSourceSummary[];
+};
+
+export type SourceDirectoryEntry = {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  category: string;
+  language: string;
+  license: string;
+  packageUrl: string;
+  homepageUrl?: string | null;
+  publisherKeyFingerprint?: string | null;
+};
+
+export type SourceDirectoryCatalog = {
+  schemaVersion: number;
+  name: string;
+  description: string;
+  updatedAt?: string | null;
+  sources: SourceDirectoryEntry[];
+};
+
+export type TrustedPublisherSummary = {
+  id: string;
+  name: string;
+  fingerprint: string;
+  addedAt: number;
 };
 
 export type SourceUpdateOutcome = {

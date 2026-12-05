@@ -60,9 +60,14 @@ export default function LoginModal() {
         setErr(tr("账号或线路已变化，请重新登录"));
         return;
       }
-      saveCredential(username.trim(), password, result.user.id, result.origin);
+      const credentialSaved = await saveCredential(username.trim(), password, result.user.id, result.origin);
       setUser(result.user as User, result.origin); setPassword(""); setLoginOpen(false);
-      toast(mode === "login" ? tr("欢迎回来，{0}", result.user?.nickname || username) : tr("注册成功"), "ok");
+      toast(
+        credentialSaved
+          ? (mode === "login" ? tr("欢迎回来，{0}", result.user?.nickname || username) : tr("注册成功"))
+          : tr("登录成功，但自动登录凭据保存失败；下次启动时请手动登录"),
+        credentialSaved ? "ok" : "info",
+      );
     } catch (error) { if (mounted.current) setErr(error instanceof Error ? error.message : tr("操作失败，请重试")); }
     finally { pending.current = false; if (mounted.current) setBusy(false); }
   };

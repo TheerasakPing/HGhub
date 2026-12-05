@@ -33,6 +33,7 @@
     "test:error-boundary": "node scripts/test-error-boundary.mjs",
     "test:ui-resilience": "node scripts/test-ui-resilience.mjs",
     "test:tv-fixes": "node scripts/test-tv-fixes.mjs",
+    "test:tv-pin-lock": "node scripts/test-tv-pin-lock.mjs",
     "test:smoke": "node scripts/test-smoke.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
@@ -45,7 +46,8 @@
     "android:tv:init": "node scripts/build-android-tv.mjs --android-init",
     "android:tv:build": "node scripts/build-android-tv.mjs --android-build",
     "test:posts-tabs": "node scripts/test-posts-tabs.mjs",
-    "test:category-hitbox": "node scripts/test-category-hitbox.mjs"
+    "test:category-hitbox": "node scripts/test-category-hitbox.mjs",
+    "test:source-center": "node scripts/test-source-center.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

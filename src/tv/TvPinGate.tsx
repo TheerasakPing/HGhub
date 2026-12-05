@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { tr, useLocale } from "../shared/i18n";
 import { exitApp } from "../shared/lib/appLifecycle";
 import { Logo } from "../shared/ui/icons";
-import { disableTvPin, enableTvPin, unlockTvSession, useTvPin, verifyTvPin } from "./pinLock";
+import {
+  disableTvPin, enableTvPin, readTvPinAttempts, recordTvPinFailure, resetTvPinAttempts,
+  TV_PIN_COOLDOWN_MS, unlockTvSession, useTvPin, verifyTvPin,
+} from "./pinLock";
 import { focusElement, useRemoteScope, type RemoteKey } from "./remote";
 import { TvModal } from "./ui";
 
 const KEYPAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "delete"] as const;
-const MAX_ATTEMPTS = 5;
-const COOLDOWN_SECS = 15;
-
 const isDigitKey = (key: RemoteKey): key is "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" =>
   key.length === 1 && key >= "0" && key <= "9";
 
@@ -143,10 +143,9 @@ function TvPinPad({
 }
 
 function usePinCooldown() {
-  const [failures, setFailures] = useState(0);
-  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [attempts, setAttempts] = useState(() => readTvPinAttempts());
   const [now, setNow] = useState(() => Date.now());
-  const cooldownLeft = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
+  const cooldownLeft = Math.max(0, Math.ceil((attempts.blockedUntil - now) / 1000));
 
   useEffect(() => {
     if (cooldownLeft <= 0) return undefined;
@@ -155,24 +154,27 @@ function usePinCooldown() {
   }, [cooldownLeft]);
 
   const recordFailure = useCallback(() => {
-    setFailures(prev => {
-      const next = prev + 1;
-      if (next >= MAX_ATTEMPTS) {
-        const current = Date.now();
-        setNow(current);
-        setCooldownUntil(current + COOLDOWN_SECS * 1000);
-        return 0;
-      }
-      return next;
-    });
+    try {
+      setAttempts(recordTvPinFailure());
+    } catch {
+      // If storage is full/unavailable, retain an in-memory cooldown for this run.
+      setAttempts(current => {
+        const failures = current.failures + 1;
+        return failures >= 5
+          ? { failures: 0, blockedUntil: Date.now() + TV_PIN_COOLDOWN_MS }
+          : { failures, blockedUntil: 0 };
+      });
+    }
+    setNow(Date.now());
   }, []);
 
   const resetFailures = useCallback(() => {
-    setFailures(0);
-    setCooldownUntil(0);
+    try { resetTvPinAttempts(); } catch { /* keep the in-memory state reset */ }
+    setAttempts({ failures: 0, blockedUntil: 0 });
+    setNow(Date.now());
   }, []);
 
-  return { failures, cooldownLeft, recordFailure, resetFailures };
+  return { failures: attempts.failures, cooldownLeft, recordFailure, resetFailures };
 }
 
 export type TvPinModalMode = "setup" | "disable" | "change";

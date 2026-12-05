@@ -45,6 +45,10 @@ jobs:
         id: ver
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/tv-v* ]]; then
             TAG="$GITHUB_REF_NAME"
@@ -58,6 +62,21 @@ jobs:
             V="$(node -p "require('./src-tauri/tauri.tv.conf.json').version")"
           fi
           node scripts/set-version.mjs --target tv "$V"
+
+          # TV artifacts are always signed in the package job; validate key custody now.
+          for name in ANDROID_KEY_BASE64 ANDROID_KEY_ALIAS ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then echo "::error::缺少 $name Actions secret，停止 TV 发布前置检查"; exit 1; fi
+          done
+          KS="$RUNNER_TEMP/hghubx-tv-release-preflight.keystore"
+          umask 077
+          if ! printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$KS" || [[ ! -s "$KS" ]]; then
+            rm -f "$KS"; echo "::error::ANDROID_KEY_BASE64 不是有效的 keystore 文件"; exit 1
+          fi
+          if ! keytool -list -keystore "$KS" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            rm -f "$KS"; echo "::error::Android keystore 无法打开或找不到配置的 alias"; exit 1
+          fi
+          rm -f "$KS"
+
           node scripts/check-i18n.mjs
           node scripts/check-doc-links.mjs
           if [[ -n "$TAG" && ! -f "docs/release-notes/tv/${TAG}.md" ]]; then

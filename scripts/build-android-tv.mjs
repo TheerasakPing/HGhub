@@ -32,7 +32,11 @@ function run(command, args, options = {}) {
   });
   if (result.error) throw result.error;
   if (result.signal) throw new Error(`[tv] ${command} 被 ${result.signal} 中断`);
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (result.status !== 0) {
+    // Throw instead of process.exit(): runWithTvOverlay must execute its finally
+    // block to restore/remove the temporary Android config even on Tauri failure.
+    throw new Error(`[tv] ${command} exited with status ${result.status ?? 1}`);
+  }
 }
 
 function runPnpm(args) {
@@ -64,7 +68,9 @@ function prepareAndroid() {
 }
 
 function runWithTvOverlay(tauriArgs) {
-  const extra = argv.filter((arg) => arg !== "--android-init" && arg !== "--android-build");
+  const extra = argv.filter((arg) =>
+    arg !== "--android-init" && arg !== "--android-build" && arg !== "--",
+  );
   const hadOverlay = existsSync(androidOverlayPath);
   const previousOverlay = hadOverlay ? readFileSync(androidOverlayPath) : null;
   copyFileSync(tvConfigPath, androidOverlayPath);
@@ -81,7 +87,7 @@ function runWithTvOverlay(tauriArgs) {
 }
 
 if (androidInit) {
-  runWithTvOverlay(["android", "init"]);
+  runWithTvOverlay(["android", "init", "--ci"]);
 } else if (androidBuild) {
   runWithTvOverlay(["android", "build"]);
 } else if (dev) {
