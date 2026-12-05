@@ -349,7 +349,7 @@ export default function SourceCenter({
         <div className="text-[12px] font-semibold text-on">{tr("Source 安全")}</div>
         <p className="text-[12px] text-mut">{tr("目录信息是管理员提供的元数据，不是安全认证。安装前应用仍会验证软件包签名")}</p>
         <p className="text-[12px] text-mut">{tr("自签名只能验证文件完整性，不能证明发布者身份")}</p>
-        {!allowUntrusted && <p className="text-[12px] text-amber-400">{tr("严格模式已启用：仅允许与应用内置信任发布者密钥匹配的软件包")}</p>}
+        {!allowUntrusted && <p className="text-[12px] text-amber-400">{tr("严格模式已启用：仅允许匹配应用内置或用户已固定发布者密钥的软件包")}</p>}
       </Surface>
 
       <div className="flex justify-end">

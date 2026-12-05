@@ -91,7 +91,7 @@ try {
             license: "CC0",
             packageUrl: "https://catalog.example.com/packages/public-domain.json",
             homepageUrl: "https://catalog.example.com",
-            publisherKeyFingerprint: "advisory-only",
+            publisherKeyFingerprint: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
           }],
         };
       }

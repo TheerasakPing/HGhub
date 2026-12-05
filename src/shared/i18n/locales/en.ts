@@ -1448,7 +1448,7 @@ const en: Record<string, string> = {
   "Source 安全": "Source security",
   "目录信息是管理员提供的元数据，不是安全认证。安装前应用仍会验证软件包签名": "Directory entries are metadata supplied by its maintainer, not a security certificate. Package signatures are verified again before installation",
   "自签名只能验证文件完整性，不能证明发布者身份": "A self-signature verifies file integrity, not the publisher's identity",
-  "严格模式已启用：仅允许与应用内置信任发布者密钥匹配的软件包": "Strict mode is on: only packages matching a trusted publisher key built into the app are allowed",
+  "严格模式已启用：仅允许匹配应用内置或用户已固定发布者密钥的软件包": "Strict mode is on: only packages matching an app-built-in or user-pinned publisher key are allowed",
   "返回 Source 管理": "Back to Source management",
   "未填写开发者": "Unknown developer",
   "目录声明了 Fingerprint": "Fingerprint declared by directory",
@@ -1459,7 +1459,7 @@ const en: Record<string, string> = {
   "浏览 Source": "Explore Sources",
   "允许安装未受信任的 Source": "Allow untrusted Sources",
   "关闭后拒绝未签名或没有可信发布者密钥的自签名软件包": "When off, unsigned packages and self-signed packages without a trusted publisher key are rejected",
-  "当前应用未内置可信发布者密钥，严格模式会阻止大多数社区插件源": "No trusted publisher keys are currently built into this app, so strict mode blocks most community plugins",
+  "当前应用未内置第三方可信发布者密钥；如需严格模式安装社区源，请先添加经独立核对的 Trusted Publisher Key": "No third-party publisher keys are built into this app. To install community Sources in strict mode, first pin a Trusted Publisher Key verified through an independent channel",
   "已允许安装未受信任的 Source": "Untrusted Sources are now allowed",
   "已阻止安装未受信任的 Source": "Untrusted Sources are now blocked",
   "保存安全设置失败": "Failed to save security settings",
@@ -1488,6 +1488,7 @@ const en: Record<string, string> = {
   "正在保存…": "Saving…",
 
   '此设置只影响之后的安装和更新，不会自动停用已经安装的 Source': 'This setting affects future installs and updates only; it does not automatically disable Sources that are already installed',
+
 
 };
 

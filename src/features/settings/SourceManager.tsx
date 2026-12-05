@@ -508,7 +508,7 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
               label={tr("允许安装未受信任的 Source")}
             />
           </div>
-          <p className="text-[11px] text-amber-400">{tr("当前应用未内置可信发布者密钥，严格模式会阻止大多数社区插件源")}</p>
+          <p className="text-[11px] text-amber-400">{tr("当前应用未内置第三方可信发布者密钥；如需严格模式安装社区源，请先添加经独立核对的 Trusted Publisher Key")}</p>
         </Surface>
 
         <Surface className="rounded-(--r-md) bg-s2 p-3.5 space-y-2.5">
