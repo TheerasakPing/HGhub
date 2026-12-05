@@ -3,6 +3,9 @@ run-name: "Android ARM64 · ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/source-center-trust
 
 permissions:
   contents: read
