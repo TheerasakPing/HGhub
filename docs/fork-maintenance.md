@@ -64,3 +64,4 @@ release credentials, and localization changes intact.
 - Issues, private vulnerability reporting, Dependabot alerts and Dependabot security updates are enabled.
 - Secret scanning and push protection are enabled.
 - `main` currently has no branch protection rule; add required CI checks after the workflow set has stabilized and before accepting outside contributions.
+- One medium Dependabot advisory remains for `glib 0.18.x` through the current Tauri/GTK/WebKitGTK dependency graph. The patched `glib 0.20.0` is not a drop-in replacement for the `gtk 0.18` stack; do not force an override. Resolve it through a coordinated Tauri/Wry/GTK upgrade with Linux CI coverage.
