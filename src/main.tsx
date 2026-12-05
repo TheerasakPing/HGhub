@@ -9,7 +9,7 @@ import { hasAcceptedAgreement } from "./shared/storage/usageAgreement";
 import { initLocale, useLocale } from "./shared/i18n";
 import ErrorBoundary from "./shared/ui/ErrorBoundary";
 
-void initLocale();
+const root = ReactDOM.createRoot(document.getElementById("root")!);
 
 const loadAcceptedApp = () => import("./app/AcceptedApp");
 const AcceptedApp = lazy(loadAcceptedApp);
@@ -46,10 +46,19 @@ function StartupReady() {
   );
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <StartupReady />
-  </React.StrictMode>,
-);
-// 已签署协议的冷启动：在首帧提交后并行预热业务入口 chunk，不阻塞启动动画首帧上屏。
-if (hasAcceptedAgreement()) void loadAcceptedApp();
+// 等待首次语言包加载完成后再挂载 React，避免首帧先闪现简体中文。
+async function bootstrap() {
+  try {
+    await initLocale();
+  } catch (error) {
+    console.error("HGhubX locale initialization failed; continuing with the default locale.", error);
+  }
+  root.render(
+    <React.StrictMode>
+      <StartupReady />
+    </React.StrictMode>,
+  );
+  // 已签署协议的冷启动：挂载后并行预热业务入口 chunk，不阻塞启动 UI。
+  if (hasAcceptedAgreement()) void loadAcceptedApp();
+}
+void bootstrap();
