@@ -891,9 +891,10 @@ const androidAppDir = join(root, "src-tauri", "gen", "android", "app");
 const gradlePath = join(androidAppDir, "build.gradle.kts");
 if (existsSync(gradlePath)) {
   const proguardPath = join(androidAppDir, "proguard-hghubx.pro");
-  const proguardRules = `-keep class com.hghubx.** { *; }
--keep class app.tauri.** { *; }
--keepattributes *Annotation*
+  // Keep only the WebView bridge entry points. Broad package-wide keep rules disable
+  // R8 shrinking for every app/Tauri class and were needlessly inflating release APKs.
+  // Tauri's generated proguard-tauri.pro and proguard-wry.pro retain its JNI/reflection ABI.
+  const proguardRules = `-keepattributes *Annotation*
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
