@@ -34,7 +34,7 @@
 | **iOS** | 标准版（`v*`） | `ios.ipa`（未签名，需自行签名安装） |
 | **HarmonyOS** | 标准版（`v*`） | `ohos_arm64_unsigned.hap`（未签名，需自行签名安装） |
 
-若未配置 Fork 自有 Android 签名密钥，Android／TV Release 会明确以 `_unsigned.apk` 结尾；这类包不适合覆盖安装，也不能作为正式可安装更新包。配置独立签名密钥后才会发布可升级的签名 APK。同签名、同应用标识覆盖安装可保留本地视频源、收藏与观看记录。问题反馈请优先提交 [GitHub Issues](https://github.com/TheerasakPing/HGhub/issues)，也可加入 [TG 反馈群](https://t.me/HGhubX) 交流与获取发布动态。
+Android／TV 正式 Release 需要配置 Fork 自有签名密钥；未配置时发布流程会在签名门禁处失败，不会把不可安装的 APK 冒充正式包。Test Preview 可提供以 `_unsigned.apk` 结尾的测试产物，但不能用于覆盖安装或作为正式更新包。同签名、同应用标识覆盖安装可保留本地视频源、收藏与观看记录。问题反馈请优先提交 [GitHub Issues](https://github.com/TheerasakPing/HGhub/issues)，也可加入 [TG 反馈群](https://t.me/HGhubX) 交流与获取发布动态。
 
 ## 导入视频源
 
