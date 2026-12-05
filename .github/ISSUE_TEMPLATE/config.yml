@@ -4,5 +4,5 @@ contact_links:
     url: https://t.me/HGhubX
     about: Join the Telegram feedback group for release updates and community discussion.
   - name: Source plugin guide
-    url: https://github.com/zxsos/HGhubX/blob/main/docs/source-plugins/README.md
+    url: https://github.com/TheerasakPing/HGhub/blob/main/docs/source-plugins/README.md
     about: Read the SDK docs for authoring, validating, and packaging source plugins.

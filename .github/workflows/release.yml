@@ -770,7 +770,7 @@ jobs:
           cat artifacts/SHA256SUMS.txt
           (cd artifacts && sha256sum -c SHA256SUMS.txt)
       - name: 生成构建溯源证明（SLSA Provenance）
-        if: github.repository == 'zxsos/HGhubX'
+        if: github.repository == 'zxsos/HGhubX' || github.repository == 'TheerasakPing/HGhub'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: artifacts/*

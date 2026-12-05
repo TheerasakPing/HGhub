@@ -27,7 +27,7 @@ if (!["all", "gate", "sync"].includes(mode)) {
 
 const token = process.env.GITHUB_TOKEN || "";
 const apiBase = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
-const repoSlug = process.env.GITHUB_REPOSITORY || "zxsos/HGhubX";
+const repoSlug = process.env.GITHUB_REPOSITORY || "TheerasakPing/HGhub";
 const [owner, repo] = repoSlug.split("/");
 const repoOwner = process.env.GITHUB_REPOSITORY_OWNER || owner;
 const eventName = process.env.GITHUB_EVENT_NAME || "workflow_dispatch";

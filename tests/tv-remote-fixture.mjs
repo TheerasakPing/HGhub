@@ -54,7 +54,7 @@ export function installTvFixture({ accepted = false, legacy, contentPreferences,
       if (command === "cache_clear") return { webCache: true, platform: "android", freedBytes: 0, remainingBytes: 0 };
       if (command === "check_update") {
         const cur = args.currentVersion || "2.2.3";
-        return fixture.updateInfo || { current: cur, latest: cur, tag: `tv-v${cur}`, has_update: false, asset: null, url: "https://github.com/zxsos/HGhubX/releases" };
+        return fixture.updateInfo || { current: cur, latest: cur, tag: `tv-v${cur}`, has_update: false, asset: null, url: "https://github.com/TheerasakPing/HGhub/releases" };
       }
       if (command === "download_tv_update") {
         if (fixture.downloadHandler) return await fixture.downloadHandler(args);

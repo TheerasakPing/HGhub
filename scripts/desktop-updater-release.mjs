@@ -7,7 +7,8 @@ import { basename, dirname, join, resolve } from "node:path";
 const [action, mode, version, platform] = process.argv.slice(2);
 const env = process.env;
 const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const UPDATE_BASE = "https://github.com/zxsos/HGhubX/releases/download/";
+const UPDATE_REPO = env.GITHUB_REPOSITORY || "TheerasakPing/HGhub";
+const UPDATE_BASE = `https://github.com/${UPDATE_REPO}/releases/download/`;
 const artifactDir = resolve("artifacts");
 
 function fail(message) {

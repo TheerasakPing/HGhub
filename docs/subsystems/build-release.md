@@ -106,7 +106,7 @@ workflow。它不负责产品功能；发布是维护者/CI 的动作，agent �
    - HarmonyOS：`harmonyos` job 先执行 `node scripts/patch-ohos-cargo.mjs`（仅在 CI 临时切换 `richerfu/tauri` `feat-openharmony` 依赖、剥离桌面端 `deep-link`／`single-instance`／`updater` 与 `core:app:allow-exit` 权限）、`cargo tauri ohos init --ci` 与 `node scripts/patch-ohos-project.mjs`（注入 `ShareBridgePlugin` 分享桥接），再通过 OpenHarmony SDK 与 `cargo tauri ohos build --target aarch64`（若仅产出 `libhghubx_lib.so` 未产出 `.hap`，回退 `ohpm install` + `hvigorw assembleHap`）产出未签名包 `HGhubX_<version>_ohos_arm64_unsigned.hap`。
 7. 标准版 `release` job（`release.yml`）依赖 `preflight`、六个标准版平台构建 job（不含 TV）以及 `sign-desktop-update`，在 `!cancelled()` 且
    `windows`、`android`、`macos`、`linux` 全部成功（`ios` 与 `harmonyos` 允许成功或失败）、且桌面更新处于发布签名模式时 `sign-desktop-update` 成功时执行；发布条件是 `v*` tag ref，
-   或手动触发且 `tag` 非空、`platforms=all`、`quick=false`、`verify_desktop_updater=false`。它下载已有 artifact，生成并执行 `sha256sum -c SHA256SUMS.txt` 校验清单，在主仓库（`zxsos/HGhubX`）调用 `actions/attest-build-provenance` 为全部产物产出 SLSA 构建溯源证明，再用
+   或手动触发且 `tag` 非空、`platforms=all`、`quick=false`、`verify_desktop_updater=false`。它下载已有 artifact，生成并执行 `sha256sum -c SHA256SUMS.txt` 校验清单，在当前发布仓库（包括独立维护的 `TheerasakPing/HGhub` Fork）调用 `actions/attest-build-provenance` 为全部产物产出 SLSA 构建溯源证明，再用
    `softprops/action-gh-release` 上传 `artifacts/*`（含 `SHA256SUMS.txt`）；如果存在 `docs/release-notes/<tag>.md` 就作为正文，
    否则开启 `generate_release_notes` 自动生成说明。
    正文格式以 `docs/release-notes/TEMPLATE.md` 与 AGENTS.md「Release 描述格式」为准：维护者发布前
@@ -174,7 +174,7 @@ workflow。它不负责产品功能；发布是维护者/CI 的动作，agent �
 
 ## 约束与失败行为
 
-- **CI Ubuntu APT 镜像源固定为清华源**：所有在 Ubuntu 运行器上通过 `apt-get` 安装构建或测试依赖的步骤（`.github/actions/install-webkitgtk`、`.github/actions/setup-ffmpeg-chrome`、`.github/workflows/release.yml` 与 `.github/workflows/test-preview.yml` 的 `harmonyos` job）统一清理 `/etc/apt/sources.list.d` 下除 `ubuntu.sources` 外的第三方源（避免预装第三方源如 `packages.microsoft.com` 403 阻断更新），并将 Ubuntu 软件源固定指向 `https://mirrors.tuna.tsinghua.edu.cn/ubuntu/`，不添加自动换源回退；仅修改临时 CI 运行器的软件源，不影响客户端线路或本机配置。镜像请求失败时记录失败步骤、原始错误、退出状态与 Actions 链接，可在同一镜像重跑，替换镜像前须获维护者明确同意。（历史案例：[CI 44402407330](https://github.com/zxsos/HGhubX/actions/runs/44402407330/job/135148647519) 曾因擅自添加官方源回退被撤销。）
+- **CI Ubuntu APT 源策略**：上游基线及本 Fork 的 `.github/actions/install-webkitgtk`、`.github/workflows/release.yml` 与 `.github/workflows/test-preview.yml` 的 `harmonyos` job 继续使用清华 Ubuntu 镜像，并清理临时运行器中可能阻断更新的第三方源；镜像失败时记录原始错误和退出状态，不擅自替换。Fork `TheerasakPing/HGhub` 的 `.github/actions/setup-ffmpeg-chrome` 是经单独验证的例外：该步骤保留 GitHub-hosted runner 配置的 Ubuntu 源，避免单一清华镜像在该运行器超时（失败记录 [CI #47487889408](https://github.com/TheerasakPing/HGhub/actions/runs/47487889408)，修复后通过 [CI #47488408268](https://github.com/TheerasakPing/HGhub/actions/runs/47488408268)）。此例外只作用于临时 CI runner，不修改用户设备或上游仓库配置。
 - **GitHub Actions 测试阶段 CI 与 CD 同步并行**：仅限于 GitHub Actions 测试／预览流程（如 `CI` 与 `Sync Test Branch` → `Test Preview`），CI 只是验证项，测试 CD 应与 CI 同步并行执行，不得为节约 Actions 资源把测试 CD 串行卡在 CI 通过之后；若 CD 先通过而 CI 未通过，再按 CI 结论驳回或修复，以缩短测试等待时间。
 - **全量校验默认通过 PR 交由 GitHub Actions 执行**：常规全量检查（`make check`、`pnpm test:smoke`、`make test-tv`、`cargo test` 与播放回归）直接提 PR 由 GitHub Actions 承担，不在本地耗时执行全量 check；本地仅按需做轻量定向核验或响应维护者明确要求，验证记录以 Actions 结果及实际已跑命令的字面输出为准。
 

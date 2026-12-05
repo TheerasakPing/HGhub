@@ -18,11 +18,11 @@
 
 </div>
 
-> ⚠️ 本项目仅供**学习与技术交流**，不内置视频源，也不提供、存储或分发任何音视频内容；自 `v1.1.0` 起采用 [PolyForm Noncommercial 1.0.0](LICENSE)（**仅限非商业用途**）。官方唯一发布渠道为 [GitHub Releases](https://github.com/zxsos/HGhubX/releases)。
+> ⚠️ 本项目仅供**学习与技术交流**，不内置视频源，也不提供、存储或分发任何音视频内容；自 `v1.1.0` 起采用 [PolyForm Noncommercial 1.0.0](LICENSE)（**仅限非商业用途**）。本 Fork 的发布渠道为 [GitHub Releases](https://github.com/TheerasakPing/HGhub/releases)。
 
 ## 下载与安装
 
-官方唯一发布渠道为 [GitHub Releases](https://github.com/zxsos/HGhubX/releases)。发布分为**标准版**（`v*`）与 **Android TV 独立版**（`tv-v*`）两条渠道：
+本 Fork 的发布渠道为 [GitHub Releases](https://github.com/TheerasakPing/HGhub/releases)。发布分为**标准版**（`v*`）与 **Android TV 独立版**（`tv-v*`）两条渠道：
 
 | 平台 | 发布渠道 | 安装包与说明 |
 | --- | --- | --- |
@@ -34,7 +34,7 @@
 | **iOS** | 标准版（`v*`） | `ios.ipa`（未签名，需自行签名安装） |
 | **HarmonyOS** | 标准版（`v*`） | `ohos_arm64_unsigned.hap`（未签名，需自行签名安装） |
 
-同签名、同应用标识覆盖安装可保留本地视频源、收藏与观看记录。问题反馈请优先提交 [GitHub Issues](https://github.com/zxsos/HGhubX/issues)，也可加入 [TG 反馈群](https://t.me/HGhubX) 交流与获取发布动态。
+若未配置 Fork 自有 Android 签名密钥，Android／TV Release 会明确以 `_unsigned.apk` 结尾；这类包不适合覆盖安装，也不能作为正式可安装更新包。配置独立签名密钥后才会发布可升级的签名 APK。同签名、同应用标识覆盖安装可保留本地视频源、收藏与观看记录。问题反馈请优先提交 [GitHub Issues](https://github.com/TheerasakPing/HGhub/issues)，也可加入 [TG 反馈群](https://t.me/HGhubX) 交流与获取发布动态。
 
 ## 导入视频源
 
@@ -56,9 +56,9 @@ HGhubX 为纯壳播放客户端，**不内置任何在线视频源**，需导入
 
 - 本项目仅供**学习与技术交流**，不提供、不存储、不分发任何音视频内容，与任何内容提供方无关联，作者不参与内容的制作、上传与分发。
 - 所有内容均来自使用者自行导入的第三方视频源或上游站点，版权归原作者与上游站点所有。
-- 本项目仅在 [GitHub Releases](https://github.com/zxsos/HGhubX/releases) 发布；任何第三方修改版均与作者无关，请自行甄别。
+- 本 Fork 的构建产物仅在 [GitHub Releases](https://github.com/TheerasakPing/HGhub/releases) 发布；任何第三方修改版均与作者无关，请自行甄别。
 - 使用者应自行遵守所在地法律法规；因使用本项目产生的任何后果由使用者自行承担。
-- 如您是版权方、上游站点、平台或有关机构，认为本仓库或官方发布渠道的内容涉及您的权益，请通过 [GitHub Issues](https://github.com/zxsos/HGhubX/issues) 联系；维护者会尽快核实并配合处理，包括修改或移除内容、暂停功能、停止维护、归档或调整仓库可见性。
+- 如您是版权方、上游站点、平台或有关机构，认为本仓库或官方发布渠道的内容涉及您的权益，请通过 [GitHub Issues](https://github.com/TheerasakPing/HGhub/issues) 联系；维护者会尽快核实并配合处理，包括修改或移除内容、暂停功能、停止维护、归档或调整仓库可见性。
 
 ### 使用须知
 

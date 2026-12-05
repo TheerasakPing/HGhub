@@ -42,7 +42,7 @@ jobs:
           gh release download "$TAG" --dir assets --repo "${{ github.repository }}" || echo "no assets to download"
           ls -la assets
 
-      - name: 发到 Telegram 群
+      - name: 发到 Telegram 群（未配置凭据时跳过）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -50,6 +50,10 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "::notice::Telegram credentials are not configured; notification skipped."
+            exit 0
+          fi
           python3 - <<'PY'
           import glob
           import json

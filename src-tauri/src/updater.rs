@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-const REPO: &str = "zxsos/HGhubX";
+const REPO: &str = "TheerasakPing/HGhub";
 const TV_APK_FILE: &str = "hghubx-tv-update.apk";
 const TV_APK_PART: &str = "hghubx-tv-update.apk.part";
 const MAX_APK_BYTES: u64 = 200 * 1024 * 1024;

@@ -216,7 +216,7 @@ loopback、Windows 的自定义标题栏与注册表代理判断、Android 的 W
    [`src-tauri/src/api/update.rs`](../../src-tauri/src/api/update.rs) 提供 `check_update`
    （`edition="tv"` 时检索本仓库 `tv-v*` 或含 `HGhubX-TV_*.apk` 的正式 Release，并按设备架构挑选
    APK 及提取 `size`/`sha256`）、`download_tv_update` 与 `cancel_tv_update`。下载目标固定限制为
-   `https://github.com/zxsos/HGhubX/releases/download/<tag>/HGhubX-TV_*.apk`，仅内置 2 个精简加速前缀
+   `https://github.com/TheerasakPing/HGhub/releases/download/<tag>/HGhubX-TV_*.apk`，仅内置 2 个精简加速前缀
    （`gh-proxy.com`、`ghfast.top`）与官方 `github.com` 互为自动回退，流式校验 ZIP/APK 魔数、预期字节数
    与 SHA-256 摘要后原子写入 `<app_cache_dir>/updates/hghubx-tv-update.apk`（启动与清理缓存时自动清除旧包）。
    [`scripts/patch-android-tv.mjs`](../../scripts/patch-android-tv.mjs) 写入 `REQUEST_INSTALL_PACKAGES`

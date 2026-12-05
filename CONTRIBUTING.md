@@ -12,7 +12,7 @@
 
 ## 问题反馈与安全报告
 
-- **缺陷反馈与建议**：请在 [GitHub Issues](https://github.com/zxsos/HGhubX/issues) 选择对应模板填写版本、平台与复现步骤。
+- **缺陷反馈与建议**：请在 [GitHub Issues](https://github.com/TheerasakPing/HGhub/issues) 选择对应模板填写版本、平台与复现步骤。
 - **安全漏洞**：请勿公开披露细节，务必遵循 [`SECURITY.md`](SECURITY.md) 私下报告。
 
 ## 开发环境与常用命令

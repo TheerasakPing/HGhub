@@ -15,8 +15,8 @@ HGhubX 仅针对以下最新正式发布渠道提供安全修复：
 **请勿在公开的 GitHub Issue、Pull Request 或讨论区披露未修复的安全漏洞细节、利用代码（PoC）或敏感凭据。**
 
 1. 优先通过仓库的「Security」→「Advisories」→「Report a vulnerability」提交私密报告：
-   `https://github.com/zxsos/HGhubX/security/advisories/new`
-2. 若当前仓库尚未开启 GitHub 私有漏洞报告入口，请不要公开贴出漏洞详情；可先提交一条不含利用细节的联系说明（仅注明希望私下反馈安全问题）或联系维护者 `@zxsos` 建立私密沟通渠道。
+   `https://github.com/TheerasakPing/HGhub/security/advisories/new`
+2. 若当前仓库尚未开启 GitHub 私有漏洞报告入口，请不要公开贴出漏洞详情；可先提交一条不含利用细节的联系说明（仅注明希望私下反馈安全问题）或联系维护者 `@TheerasakPing` 建立私密沟通渠道。
 3. 报告中请尽量提供：
    - 受影响的版本、构建渠道（标准版或 TV 独立版）与运行平台；
    - 漏洞所属模块与最小复现步骤；
@@ -55,7 +55,7 @@ HGhubX 仅针对以下最新正式发布渠道提供安全修复：
 
 ## 发布产物校验
 
-官方唯一发布渠道为 [GitHub Releases](https://github.com/zxsos/HGhubX/releases)。正式发布同时提供 `SHA256SUMS.txt` 校验清单，并由发布工作流生成 GitHub 构建溯源证明（SLSA Provenance）：
+本 Fork 的正式发布渠道为 [GitHub Releases](https://github.com/TheerasakPing/HGhub/releases)。正式发布同时提供 `SHA256SUMS.txt` 校验清单，并由发布工作流生成 GitHub 构建溯源证明（SLSA Provenance）：
 
 ```sh
 # Linux 校验下载产物
@@ -65,5 +65,5 @@ sha256sum -c SHA256SUMS.txt
 shasum -a 256 -c SHA256SUMS.txt
 
 # 通过 GitHub CLI 校验构建溯源证明
-gh attestation verify <产物文件名> --owner zxsos
+gh attestation verify <产物文件名> --owner TheerasakPing
 ```
