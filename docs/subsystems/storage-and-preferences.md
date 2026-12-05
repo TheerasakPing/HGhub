@@ -18,7 +18,7 @@
   `LOCALE_OPTIONS`、`tr()`、`N_()`、`initLocale()`、`setLocale()`、`useLocale()`；按需加载词典
   [`src/shared/i18n/locales/zh-TW.ts`](../../src/shared/i18n/locales/zh-TW.ts)、
   [`src/shared/i18n/locales/en.ts`](../../src/shared/i18n/locales/en.ts)、
-  [`src/shared/i18n/locales/th.ts`](../../src/shared/i18n/locales/th.ts)；词典与占位符校验
+  [`src/shared/i18n/locales/th.ts`](../../src/shared/i18n/locales/th.ts)；词典键、占位符及泰语译文 CJK 残留校验
   [`scripts/check-i18n.mjs`](../../scripts/check-i18n.mjs) 及桌面端与 Android 移动端语言入口、切换和重载持久化回归
   [`scripts/test-i18n.mjs`](../../scripts/test-i18n.mjs)。
 - 内容偏好：[`src/shared/model/contentPreferences.ts`](../../src/shared/model/contentPreferences.ts) 的

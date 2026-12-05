@@ -93,12 +93,15 @@ for (const [name, rel] of [
   const missing = keys.filter((k) => !dict.has(k) || !dict.get(k));
   const extra = [...dict.keys()].filter((k) => !keys.includes(k));
   const badPlaceholders = keys.filter((k) => dict.has(k) && placeholders(k) !== placeholders(dict.get(k)));
-  if (missing.length || extra.length || badPlaceholders.length) {
+  // Chinese source keys are intentional, but translated Thai VALUES must not leak CJK text.
+  const cjkValues = name === "th" ? [...dict].filter(([, value]) => /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u.test(value)).map(([key]) => key) : [];
+  if (missing.length || extra.length || badPlaceholders.length || cjkValues.length) {
     failed = true;
-    console.error(`i18n(${name}): missing=${missing.length}, extra=${extra.length}, placeholder_mismatch=${badPlaceholders.length}`);
+    console.error(`i18n(${name}): missing=${missing.length}, extra=${extra.length}, placeholder_mismatch=${badPlaceholders.length}, cjk_in_thai_values=${cjkValues.length}`);
     if (missing.length) console.error("  missing sample:", missing.slice(0, 10));
     if (extra.length) console.error("  extra sample:", extra.slice(0, 10));
     if (badPlaceholders.length) console.error("  placeholder mismatch sample:", badPlaceholders.slice(0, 10));
+    if (cjkValues.length) console.error("  CJK in Thai value sample:", cjkValues.slice(0, 10));
   }
 }
 
