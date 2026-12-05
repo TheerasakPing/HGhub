@@ -1,7 +1,7 @@
 //! Tauri commands and active-source dispatch helpers.
 
 use super::manifest::{
-    decode_package_input, encode_share_code, validate_package, MAX_PACKAGE_JSON_BYTES,
+    decode_package_input, encode_share_code, is_safe_id, validate_package, MAX_PACKAGE_JSON_BYTES,
 };
 use super::runtime::{host_http_request, invoke_source, invoke_source_for_check};
 use super::store::{InstalledSourceSummary, SourceStateSnapshot};
@@ -9,10 +9,10 @@ use super::subscription::{
     build_maccms_package, parse_subscription, probe_maccms_channels, probe_maccms_site,
     SubscriptionPreview, SubscriptionProbeResult, SubscriptionSiteInput, MAX_SUBSCRIPTION_ITEMS,
 };
-use super::verify::verify_package;
+use super::verify::{verify_package, SignatureInfo};
 use super::store_arc;
 use once_cell::sync::Lazy;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -55,6 +55,121 @@ pub struct SourceTestOutcome {
     pub item_count: usize,
     pub sample_title: Option<String>,
     pub error: Option<String>,
+}
+
+const MAX_SOURCE_DIRECTORY_BYTES: usize = 512 * 1024;
+const MAX_SOURCE_DIRECTORY_ITEMS: usize = 100;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceDirectoryCatalog {
+    pub schema_version: u32,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    pub sources: Vec<SourceDirectoryEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceDirectoryEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub license: String,
+    pub package_url: String,
+    #[serde(default)]
+    pub homepage_url: Option<String>,
+    #[serde(default)]
+    pub publisher_key_fingerprint: Option<String>,
+}
+
+fn validate_source_directory_catalog(
+    mut catalog: SourceDirectoryCatalog,
+    directory_url: &url::Url,
+) -> Result<SourceDirectoryCatalog, String> {
+    if catalog.schema_version != 1 {
+        return Err("ไม่รองรับ Source Directory schema version นี้".into());
+    }
+    catalog.name = catalog.name.trim().to_string();
+    if catalog.name.is_empty() || catalog.name.len() > 96 {
+        return Err("ชื่อ Source Directory ไม่ถูกต้อง".into());
+    }
+    if catalog.description.len() > 512 {
+        return Err("คำอธิบาย Source Directory ยาวเกินกำหนด".into());
+    }
+    if catalog.updated_at.as_ref().is_some_and(|value| value.len() > 64 || value.chars().any(char::is_control)) {
+        return Err("วันอัปเดต Source Directory ไม่ถูกต้อง".into());
+    }
+    if catalog.sources.len() > MAX_SOURCE_DIRECTORY_ITEMS {
+        return Err(format!("Source Directory มีรายการเกิน {MAX_SOURCE_DIRECTORY_ITEMS} รายการ"));
+    }
+
+    let directory_origin = directory_url.origin().ascii_serialization();
+    let mut seen = HashSet::new();
+    for item in &mut catalog.sources {
+        item.id = item.id.trim().to_string();
+        item.name = item.name.trim().to_string();
+        item.package_url = item.package_url.trim().to_string();
+        if !is_safe_id(&item.id) || !seen.insert(item.id.clone()) {
+            return Err("Source Directory มี ID ไม่ถูกต้องหรือซ้ำกัน".into());
+        }
+        if item.name.is_empty() || item.name.len() > 96 || item.package_url.is_empty() {
+            return Err(format!("ข้อมูล Source {} ไม่ครบถ้วน", item.id));
+        }
+        for (field, value, max) in [
+            ("description", &item.description, 512usize),
+            ("author", &item.author, 96usize),
+            ("version", &item.version, 40usize),
+            ("category", &item.category, 48usize),
+            ("language", &item.language, 32usize),
+            ("license", &item.license, 96usize),
+        ] {
+            if value.len() > max || value.chars().any(char::is_control) {
+                return Err(format!("ข้อมูล {field} ของ Source {} ไม่ถูกต้อง", item.id));
+            }
+        }
+
+        if item.package_url.len() > 2048 {
+            return Err(format!("URL แพ็กเกจของ {} ยาวเกินกำหนด", item.name));
+        }
+        let package_url = crate::network_policy::parse_target_with_mode(&item.package_url, true)?;
+        if package_url.scheme() != "https"
+            || package_url.origin().ascii_serialization() != directory_origin
+        {
+            return Err(format!(
+                "ลิงก์แพ็กเกจของ {} ต้องเป็น HTTPS และอยู่ origin เดียวกับไดเรกทอรี",
+                item.name
+            ));
+        }
+        if let Some(homepage) = item.homepage_url.as_deref() {
+            if homepage.len() > 2048 {
+                return Err(format!("URL หน้าแรกของ {} ยาวเกินกำหนด", item.name));
+            }
+            let parsed = crate::network_policy::parse_target_with_mode(homepage, true)?;
+            if parsed.scheme() != "https" {
+                return Err(format!("ลิงก์หน้าแรกของ {} ต้องใช้ HTTPS", item.name));
+            }
+        }
+        if let Some(fingerprint) = item.publisher_key_fingerprint.as_deref() {
+            if fingerprint.len() > 128 || fingerprint.chars().any(char::is_control) {
+                return Err(format!("ลายนิ้วมือกุญแจของ {} ไม่ถูกต้อง", item.name));
+            }
+        }
+    }
+    Ok(catalog)
 }
 
 fn parse_deep_link_target(raw: &str) -> Option<String> {
@@ -174,6 +289,55 @@ pub(crate) async fn import_source_raw(
     }
     sync_active_source_side_effects();
     Ok(summary)
+}
+
+/// Fetch a metadata-only community directory. Directory and package URLs must be HTTPS;
+/// redirects are pinned to the directory origin and catalog size is bounded.
+#[tauri::command]
+pub async fn source_directory_fetch(url: String) -> Result<SourceDirectoryCatalog, String> {
+    let raw_url = url.trim();
+    if raw_url.len() > 2048 {
+        return Err("URL Source Directory ยาวเกินกำหนด".into());
+    }
+    let parsed = crate::network_policy::parse_target_with_mode(raw_url, true)?;
+    if parsed.scheme() != "https" {
+        return Err("Source Directory ต้องใช้ HTTPS เท่านั้น".into());
+    }
+    let origin = parsed.origin().ascii_serialization();
+    let response = host_http_request(
+        "GET",
+        parsed.as_str(),
+        &HashMap::new(),
+        None,
+        Some(std::slice::from_ref(&origin)),
+        MAX_SOURCE_DIRECTORY_BYTES,
+        10,
+    )
+    .await?;
+    let status = response.get("status").and_then(Value::as_u64).unwrap_or(0);
+    if !(200..300).contains(&status) {
+        return Err(format!("โหลด Source Directory ไม่สำเร็จ (HTTP {status})"));
+    }
+    let body = response
+        .get("text")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Source Directory ไม่มีเนื้อหา".to_string())?;
+    let content_type = response
+        .get("headers")
+        .and_then(|h| h.get("content-type"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let head = body.trim_start().as_bytes();
+    if content_type.starts_with("text/html")
+        || head.get(..14).is_some_and(|b| b.eq_ignore_ascii_case(b"<!doctype html"))
+        || head.get(..5).is_some_and(|b| b.eq_ignore_ascii_case(b"<html"))
+    {
+        return Err("ลิงก์นี้เป็นหน้าเว็บ ไม่ใช่ไฟล์ JSON ของ Source Directory".into());
+    }
+    let catalog: SourceDirectoryCatalog = serde_json::from_str(body)
+        .map_err(|_| "รูปแบบ Source Directory JSON ไม่ถูกต้อง".to_string())?;
+    validate_source_directory_catalog(catalog, &parsed)
 }
 
 #[tauri::command]
@@ -313,7 +477,6 @@ pub async fn source_import_subscription(
     probed.sort_by_key(|(idx, _, _)| *idx);
 
     let store = store_arc();
-    let allow_untrusted = store.allow_untrusted();
     let mut imported = Vec::new();
     let mut failed = Vec::new();
     let should_activate_first = activate_first.unwrap_or(true);
@@ -331,16 +494,12 @@ pub async fn source_import_subscription(
                 continue;
             }
         };
-        let sig_info = match verify_package(&pkg, allow_untrusted) {
-            Ok(s) => s,
-            Err(error) => {
-                failed.push(SubscriptionImportFailure {
-                    name: site.name,
-                    api: site.api,
-                    error,
-                });
-                continue;
-            }
+        // This adapter's JavaScript is bundled in the client; only the user-provided
+        // API endpoint is external. Mark it as built-in rather than an unsigned plugin.
+        let sig_info = SignatureInfo {
+            status: "built_in".into(),
+            key_id: "hghubx-maccms-adapter".into(),
+            fingerprint: String::new(),
         };
         if let Err(error) = invoke_source(store.clone(), pkg.clone(), "init", json!({}), Some(6)).await {
             failed.push(SubscriptionImportFailure {
@@ -706,4 +865,72 @@ pub(crate) fn normalize_play_info(info: &mut Value) {
 #[cfg(test)]
 pub(crate) fn has_play_url(info: &Value) -> bool {
     non_empty_str(info.get("video_url")).is_some() || non_empty_str(info.get("video_url_hevc")).is_some()
+}
+
+#[cfg(test)]
+mod source_directory_tests {
+    use super::{validate_source_directory_catalog, SourceDirectoryCatalog, SourceDirectoryEntry};
+
+    fn catalog(package_url: &str) -> SourceDirectoryCatalog {
+        SourceDirectoryCatalog {
+            schema_version: 1,
+            name: "Test Directory".into(),
+            description: "Fixture".into(),
+            updated_at: None,
+            sources: vec![SourceDirectoryEntry {
+                id: "com.example.demo".into(),
+                name: "Demo Source".into(),
+                description: "Test".into(),
+                author: "Example".into(),
+                version: "1.0.0".into(),
+                category: "Public domain".into(),
+                language: "en".into(),
+                license: "CC0".into(),
+                package_url: package_url.into(),
+                homepage_url: Some("https://example.com/project".into()),
+                publisher_key_fingerprint: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn directory_requires_https_and_same_origin_package_urls() {
+        let directory = url::Url::parse("https://catalog.example.com/index.json").unwrap();
+        assert!(validate_source_directory_catalog(
+            catalog("https://catalog.example.com/packages/demo.json"),
+            &directory
+        ).is_ok());
+        assert!(validate_source_directory_catalog(
+            catalog("http://catalog.example.com/packages/demo.json"),
+            &directory
+        ).is_err());
+        assert!(validate_source_directory_catalog(
+            catalog("https://cdn.example.com/demo.json"),
+            &directory
+        ).is_err());
+    }
+
+    #[test]
+    fn directory_rejects_duplicate_ids_and_oversized_catalogs() {
+        let directory = url::Url::parse("https://catalog.example.com/index.json").unwrap();
+        let mut duplicate = catalog("https://catalog.example.com/a.json");
+        duplicate.sources.push(duplicate.sources[0].clone());
+        assert!(validate_source_directory_catalog(duplicate, &directory).is_err());
+
+        let mut too_many = catalog("https://catalog.example.com/a.json");
+        too_many.sources = (0..101).map(|i| SourceDirectoryEntry {
+            id: format!("com.example.source-{i}"),
+            name: format!("Source {i}"),
+            description: String::new(),
+            author: String::new(),
+            version: String::new(),
+            category: String::new(),
+            language: String::new(),
+            license: String::new(),
+            package_url: "https://catalog.example.com/source.json".into(),
+            homepage_url: None,
+            publisher_key_fingerprint: None,
+        }).collect();
+        assert!(validate_source_directory_catalog(too_many, &directory).is_err());
+    }
 }

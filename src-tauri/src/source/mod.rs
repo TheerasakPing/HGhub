@@ -172,8 +172,9 @@ module.exports = {
         assert!(code.starts_with("hghubx-src://"));
         let decoded = decode_package_input(&code).unwrap();
         validate_package(&decoded).unwrap();
-        // Self-signed community source imports freely while still verifying signature integrity.
-        assert_eq!(verify_package(&decoded, false).unwrap().status, "self_signed");
+        // Self-signed source is accepted only when the user explicitly allows untrusted plugins.
+        assert_eq!(verify_package(&decoded, true).unwrap().status, "self_signed");
+        assert!(verify_package(&decoded, false).is_err());
 
         let trusted = [("test-ephemeral", pub_b64.as_str())];
         let info = verify_package_with_keys(&decoded, false, &trusted).unwrap();
@@ -185,9 +186,20 @@ module.exports = {
         tampered.code.push(' ');
         assert!(verify_package(&tampered, true).is_err());
 
-        // Unsigned community sources also import freely out of the box.
+        // Unsigned packages are classified only in compatibility mode and rejected in strict mode.
         let unsigned = sample_pkg("1.0.0", FAKE_SOURCE_JS);
-        assert_eq!(verify_package(&unsigned, false).unwrap().status, "unsigned");
+        assert_eq!(verify_package(&unsigned, true).unwrap().status, "unsigned");
+        assert!(verify_package(&unsigned, false).is_err());
+
+        // A signature with no embedded public key and an unknown key id cannot be verified.
+        let mut unverifiable = unsigned.clone();
+        unverifiable.signature = Some(super::manifest::SourceSignature {
+            algorithm: "ed25519".into(),
+            key_id: "unknown-publisher".into(),
+            public_key: None,
+            sig: "AA".into(),
+        });
+        assert!(verify_package(&unverifiable, true).is_err());
     }
 
     #[test]

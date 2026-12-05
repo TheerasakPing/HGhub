@@ -10,6 +10,7 @@
 | 查网络、存储、签名、包格式和限额 | [包格式与宿主接口](host.md) |
 | 给编辑器加类型提示 | [v1 类型声明](../../sdk/source-plugin/v1/index.d.ts) |
 | 找可复制的目录与完整示例 | [离线示例源](../../examples/sources/demo-offline/) |
+| 发布社区 Source Directory | [Source Directory schema v1](directory.md) |
 
 ## 1. 从离线示例开始
 

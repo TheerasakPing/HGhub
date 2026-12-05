@@ -6,7 +6,7 @@ import {
 import { formatApiErrorReason, formatSourceImportError } from "../../shared/api/errorFormat";
 import { useStore } from "../../shared/model/store";
 import { Button, Input, Surface, TextArea } from "../../shared/ui/ios/controls";
-import { Modal, Sheet } from "../../shared/ui/ui";
+import { Modal, Sheet, Toggle } from "../../shared/ui/ui";
 import { IBack, ICheck, IClose, ILink, IPin, IRefresh, IScan } from "../../shared/ui/icons";
 import { tr, useLocale } from "../../shared/i18n";
 import { copyText, pasteText } from "../../shared/lib/clipboard";
@@ -20,6 +20,7 @@ import {
   SourceOrganizationInputError, updateOrganizationEntry, updateSourceOrganization, type SourceOrganizationUpdate,
 } from "./sourceOrganization";
 import SubscriptionPicker from "./SubscriptionPicker";
+import SourceCenter from "./SourceCenter";
 import TvQrSyncModal from "./TvQrSyncModal";
 import { useSourceChecks } from "./useSourceChecks";
 
@@ -53,6 +54,8 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
   const organizationTitle = useRef<HTMLHeadingElement>(null);
   const sourceFilterRef = useRef<HTMLButtonElement>(null);
   const [managing, setManaging] = useState(false);
+  const [sourceCenterOpen, setSourceCenterOpen] = useState(false);
+  const [trustBusy, setTrustBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmBatch, setConfirmBatch] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -75,6 +78,7 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
     if (open) void load();
     else {
       setScanOpen(false);
+      setSourceCenterOpen(false);
       setSubscription(null);
       setSourceQuery("");
       setSourceFilter("all");
@@ -411,8 +415,23 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
     }
   };
 
-  const panelTitle = organizationView?.kind === "groups" ? tr("管理分组") : organizationView?.name ?? tr("视频源");
-  const closePanel = organizationView ? leaveOrganization : onClose;
+  const panelTitle = organizationView?.kind === "groups"
+    ? tr("管理分组")
+    : organizationView?.name ?? (sourceCenterOpen ? tr("Source 中心") : tr("视频源"));
+  const closePanel = organizationView ? leaveOrganization : sourceCenterOpen ? () => setSourceCenterOpen(false) : onClose;
+
+  const updateUntrustedPolicy = async (allow: boolean) => {
+    if (trustBusy) return;
+    setTrustBusy(true);
+    try {
+      setState(await api.sourceSetAllowUntrusted(allow));
+      toast(allow ? tr("已允许安装未受信任的 Source") : tr("已阻止安装未受信任的 Source"), "info");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e || tr("保存安全设置失败")));
+    } finally {
+      setTrustBusy(false);
+    }
+  };
   const body = (
     <div className="flex flex-col min-h-0 max-h-[82dvh]">
       <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 border-b border-s3">
@@ -454,7 +473,43 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
                 organization={organization} commit={commitOrganization} onDone={leaveOrganization} />}
         </div>
       )}
-      <div hidden={!!organizationView} className="flex-1 min-h-0 scroll-y p-4 space-y-4">
+      {!organizationView && (sourceCenterOpen ? (
+        <SourceCenter
+          onBack={() => setSourceCenterOpen(false)}
+          onImport={(url) => { setSourceCenterOpen(false); void doImport(url); }}
+          allowUntrusted={state?.allowUntrusted ?? true}
+        />
+      ) : (
+      <div className="flex-1 min-h-0 scroll-y p-4 space-y-4">
+        <Surface className="rounded-(--r-md) bg-s2 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-on">{tr("Source 中心")}</div>
+              <p className="text-[12px] text-mut">{tr("在已添加的社区目录中查找 Source")}</p>
+            </div>
+            <Button variant="primary" onClick={() => setSourceCenterOpen(true)} className="min-h-10 shrink-0 px-3 text-[12px]">
+              {tr("浏览 Source")}
+            </Button>
+          </div>
+        </Surface>
+
+        <Surface className="rounded-(--r-md) bg-s2 p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-on">{tr("允许安装未受信任的 Source")}</div>
+              <p className="text-[11px] text-mut">{tr("关闭后拒绝未签名或没有可信发布者密钥的自签名软件包")}</p>
+            </div>
+            <Toggle
+              desktop
+              on={state?.allowUntrusted ?? true}
+              disabled={trustBusy || !state}
+              onChange={(allow) => void updateUntrustedPolicy(allow)}
+              label={tr("允许安装未受信任的 Source")}
+            />
+          </div>
+          <p className="text-[11px] text-amber-400">{tr("当前应用未内置可信发布者密钥，严格模式会阻止大多数社区插件源")}</p>
+        </Surface>
+
         <Surface className="rounded-(--r-md) bg-s2 p-3.5 space-y-2.5">
           {subscription ? (
             <>
@@ -697,6 +752,17 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
                       {tr("示例")}
                     </span>
                   )}
+                  <span className={
+                    "text-[10px] px-1.5 py-0.5 rounded font-medium " +
+                    (src.signature.status === "trusted" || src.signature.status === "built_in" ? "bg-mint/15 text-mint"
+                      : src.signature.status === "self_signed" ? "bg-amber-500/15 text-amber-400"
+                        : "bg-danger/10 text-danger")
+                  }>
+                    {src.signature.status === "built_in" ? tr("内置适配器")
+                      : src.signature.status === "trusted" ? tr("可信发布者")
+                        : src.signature.status === "self_signed" ? tr("自签名 · 完整性已验证")
+                          : tr("未签名")}
+                  </span>
                   {src.active && (
                     <span className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded bg-primary/20 text-primary font-medium">
                       <ICheck size={11} /> {tr("使用中")}
@@ -705,6 +771,11 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
                   {groupName && <span className="max-w-full break-words text-[11px] px-1.5 py-0.5 rounded bg-s4 text-mut">{groupName}</span>}
                 </div>
 
+                {src.signature.fingerprint && (
+                  <p className="text-[10px] text-mut font-mono break-all">
+                    {tr("签名指纹")}: {src.signature.fingerprint}
+                  </p>
+                )}
                 {entry.note && <p className="whitespace-pre-wrap break-words text-[13px] text-mut">{entry.note}</p>}
 
                 {checks.checkingIds.has(src.id) ? (
@@ -774,6 +845,7 @@ export default function SourceManager({ open, onClose }: { open: boolean; onClos
           })}
         </div>
       </div>
+      ))}
     </div>
   );
 

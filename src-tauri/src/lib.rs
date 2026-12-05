@@ -514,6 +514,7 @@ pub fn run() {
             api::interact::api_like,
             api::interact::api_collect,
             api::interact::api_follow,
+            source::commands::source_directory_fetch,
             source::commands::source_state,
             source::commands::source_import,
             source::commands::source_resolve_import,

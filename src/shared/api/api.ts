@@ -272,6 +272,7 @@ export const api = {
   proxyTest: (mode: ProxyMode, url: string) => call<ProxyProbe>("proxy_test", { mode, url }),
 
   /* 视频源插件（QuickJS 沙箱 + 剪贴板口令 / JSON / 链接导入） */
+  sourceDirectoryFetch: (url: string) => call<SourceDirectoryCatalog>("source_directory_fetch", { url }),
   sourceState: () => call<SourceStateSnapshot>("source_state"),
   sourceImport: (input: string, activate = false) =>
     call<InstalledSourceSummary>("source_import", { input, activate }),
@@ -486,6 +487,28 @@ export type SourceStateSnapshot = {
   activeSourceId: string | null;
   allowUntrusted: boolean;
   sources: InstalledSourceSummary[];
+};
+
+export type SourceDirectoryEntry = {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  category: string;
+  language: string;
+  license: string;
+  packageUrl: string;
+  homepageUrl?: string | null;
+  publisherKeyFingerprint?: string | null;
+};
+
+export type SourceDirectoryCatalog = {
+  schemaVersion: number;
+  name: string;
+  description: string;
+  updatedAt?: string | null;
+  sources: SourceDirectoryEntry[];
 };
 
 export type SourceUpdateOutcome = {
