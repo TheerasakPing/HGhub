@@ -60,7 +60,40 @@ jobs:
           unzip -l "$APK" | grep 'lib/arm64-v8a/'
           mkdir -p artifacts
           cp "$APK" "artifacts/HGhubX_${VERSION}_arm64.apk"
-          sha256sum "artifacts/HGhubX_${VERSION}_arm64.apk" | tee artifacts/SHA256SUMS
+          stat -c '%n %s bytes' artifacts/*
+      - name: Sign APK with the release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEY_ALIAS STORE_PASSWORD KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing Android signing secret: $name"
+              exit 1
+            fi
+          done
+          KS="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+          BT="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
+          APK="artifacts/HGhubX_${VERSION}_arm64.apk"
+          SIGNED="$RUNNER_TEMP/HGhubX_${VERSION}_arm64-signed.apk"
+          "$APKSIGNER" sign \
+            --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" \
+            --v4-signing-enabled false --out "$SIGNED" "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$SIGNED"
+          mv "$SIGNED" "$APK"
+          rm -f "$KS"
+          SIZE="$(stat -c '%s' "$APK")"
+          if [ "$SIZE" -ge 10000000 ]; then
+            echo "::error::Signed APK is ${SIZE} bytes; limit is strictly below 10,000,000 bytes"
+            exit 1
+          fi
+          sha256sum "$APK" | tee artifacts/SHA256SUMS
           stat -c '%n %s bytes' artifacts/*
       - uses: actions/upload-artifact@v7
         with:
