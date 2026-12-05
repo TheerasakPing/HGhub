@@ -12,13 +12,25 @@ import { Player, VideoSurface } from "../src/features/playback";
 
 // 仅将自定义媒体协议映射到本地测试服务器；播放器、HLS 和鼠标事件均使用真实实现。
 const proxy = new URLSearchParams(location.search).get("proxy") || "http://127.0.0.1:17779";
+const mapFixtureMediaUrl = (target: string | URL) => {
+  const url = new URL(String(target), location.href);
+  return url.hostname === "hg.localhost" || (url.hostname === "localhost" && url.protocol === "hg:")
+    ? `${proxy}${url.pathname}${url.search}`
+    : String(target);
+};
 const open = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, target: string | URL, async: boolean = true, user?: string | null, credential?: string | null) {
-  const url = new URL(String(target), location.href);
-  if (url.hostname === "hg.localhost" || (url.hostname === "localhost" && url.protocol === "hg:")) {
-    target = `${proxy}${url.pathname}${url.search}`;
+  return open.call(this, method, mapFixtureMediaUrl(target), async, user, credential);
+};
+// hls.js may use FetchLoader in modern Chromium; map the custom media scheme there too.
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  const raw = input instanceof Request ? input.url : String(input);
+  const mapped = mapFixtureMediaUrl(raw);
+  if (mapped !== raw) {
+    return nativeFetch(input instanceof Request ? new Request(mapped, input) : mapped, init);
   }
-  return open.call(this, method, target, async, user, credential);
+  return nativeFetch(input, init);
 };
 
 const fixture = {
