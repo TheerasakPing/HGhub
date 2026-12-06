@@ -74,7 +74,7 @@ The upstream `src/shared/i18n/index.ts` depends on new API types and Tauri comma
 - [x] Import canonical upstream packs and add the semantic-key compatibility bridge.
 - [ ] Migrate legacy translation call sites and Thai dictionary.
 - [x] Port native pack manager, IPC commands, and error envelopes; signature trust-anchor configuration remains a release gate.
-- [ ] Integrate upstream language settings and quick language bar.
+- [x] Integrate upstream language settings and quick language bar (static integration checks only).
 - [ ] Port CI/tooling and complete test gates.
 
 The migration branch is intentionally isolated. The feature branch remains the recovery point.
@@ -103,7 +103,8 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Replaced the old four-button locale selector in the General Settings section with the integrated language manager. The application already invokes `initLocale()` from `src/main.tsx` and the TV bootstrap, so no duplicate startup initialization was introduced.
 - Static checks confirm that all translation keys used by the new LanguageSettings component exist in the Thai pack, the expected native IPC methods and Tauri registrations are present, and Thai remains in the built-in locale list.
 - The UI now supports bundled language switching, registry refresh, community pack download/progress, switching installed packs, updates, and removal. These flows have not yet been exercised in a running app.
-- QuickLanguageBar has not yet been ported or integrated; it is a separate optional surface after the Settings runtime is validated.
+- Ported `QuickLanguageBar`, mounted it in `AcceptedApp`'s pre-source shell, suppressed it while Settings/deep-link/source-file flows are active, and added persistent dismissal storage. The Agreement screen keeps its existing language selector to avoid duplication.
+- Added a source-level test script for QuickLanguageBar, but it has not been executed locally.
 - TypeScript/Vite build, semantic-pack checker execution, Rust compilation/tests, and UI/native runtime regression tests remain pending because this work session used GitHub source operations only.
 
 
@@ -121,3 +122,15 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Added a dedicated persistent dismissal key (`hghubx_locale_bar_dismissed_v1`) with storage-failure-safe helpers; dismissal is independent of cache clearing.
 - The registry remains lazy: opening the language popover triggers refresh only when the registry is idle or previously failed. Agreement already has its own language selector, so the quick bar is not duplicated there.
 - Added `npm run test:quick-language-bar` for source-level integration, Thai key coverage, storage and mount checks. This script is committed but has not yet been executed in a local Node environment.
+
+
+## Native IPC and transport contract audit
+
+- Re-read the integration branch's Rust command handlers, shared serde response structs, TypeScript API types, and i18n runtime call sites.
+- Confirmed all five Tauri command names match the frontend wrappers: `i18n_fetch_registry`, `i18n_download_pack`, `i18n_list_installed`, `i18n_read_pack`, and `i18n_remove_pack`. Their camelCase request/response field names align with the TypeScript types (`forceRefresh`, `locale`, `nativeName`, `htmlLang`, `packVersion`, `fileSha256`, `sizeBytes`, `installedAt`, `verifiedSignature`, and related fields).
+- Confirmed the native progress event name is `i18n:download-progress` and its payload fields (`locale`, `phase`, `downloaded`, `total`, `percent`) match `I18nDownloadProgress`. The runtime binds the listener before download/switch operations and validates incoming payload values before updating UI state.
+- Confirmed progress phases emitted by Rust (`connecting`, `downloading`, `verifying`, `saving`, `ready`, `error`) are represented in the frontend state and rendered by the language settings/quick switcher.
+- Confirmed Rust error envelopes (`@@i18n:` and `@@i18n_join:`) are decoded by `trDynamic`, allowing semantic-key errors to follow the active language.
+- Static contract review found no command-name, field-name, or progress-event mismatch in the inspected files. This is not a substitute for Tauri IPC runtime tests or Rust/TypeScript compilation.
+- Security gate remains open: upstream and Fork both currently define `TRUSTED_KEYS = []`. Registry Ed25519 signature verification is therefore not active; bootstrap mode fetches the registry directly from the canonical GitHub Release origin and marks `verifiedSignature=false`. Do not add a guessed key. Configure a key only after independently verifying the official publisher key or using a user-owned signing key and matching release workflow.
+- The registry and pack transport enforce bounded response sizes, HTTPS, redirect restrictions, pack SHA-256 checks, strict schema validation, and atomic persistence. These controls reduce risk but do not replace the missing registry trust anchor.
