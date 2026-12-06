@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   sync:
-    name: Mirror upstream and open integration PR
+    name: Mirror upstream and open fork PR
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -90,13 +90,13 @@ jobs:
           gh pr create \
             --repo TheerasakPing/HGhub \
             --head TheerasakPing:upstream-sync \
-            --base integration/upstream-i18n \
+            --base main \
             --title "chore: sync upstream main" \
             --body "## Automated upstream sync
 
           - Source: zxsos/HGhubX:main
           - Upstream commit: $UPSTREAM_SHA
-          - Target: integration/upstream-i18n
+          - Target: main
 
           This PR is intentionally not auto-merged. Review changed files, resolve conflicts surgically, and run the required regression checks before merging.
 
