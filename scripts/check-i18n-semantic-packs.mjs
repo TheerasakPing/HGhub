@@ -15,7 +15,7 @@ assert.ok(base.messages && typeof base.messages === "object" && !Array.isArray(b
 const baseKeys = Object.keys(base.messages).sort();
 assert.ok(baseKeys.length > 0, "Base semantic catalog is empty");
 
-const placeholders = (value) => [...String(value).matchAll(/\\{(\\d+)\\}/g)].map((match) => match[1]).sort().join(",");
+const placeholders = (value) => [...String(value).matchAll(/\{(\d+)\}/g)].map((match) => match[1]).sort().join(",");
 for (const locale of locales) {
   const pack = packs[locale];
   assert.equal(pack.schemaVersion, base.schemaVersion, `${locale}: schema mismatch`);
