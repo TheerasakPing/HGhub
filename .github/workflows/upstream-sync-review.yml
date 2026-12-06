@@ -36,7 +36,7 @@ jobs:
           while IFS= read -r path; do
             [[ -z "$path" ]] && continue
             case "$path" in
-              src-tauri/src/source/*|src/features/settings/SourceCenter.tsx|src/features/settings/SourceManager.tsx|src-tauri/src/session.rs|src-tauri/src/account_api.rs|src-tauri/src/api/account.rs|src/shared/model/accountData.ts|src/shared/storage/storage.ts|src-tauri/src/lib.rs|src/shared/api/api.ts|src/features/settings/Settings.tsx)
+              src-tauri/src/source/*|src-tauri/src/session.rs|src-tauri/src/account_api.rs|src-tauri/src/api/account.rs|src-tauri/src/lines.rs|src-tauri/src/lib.rs|src-tauri/src/*keychain*|src-tauri/src/*credential*|src-tauri/src/*publisher*|src-tauri/src/*trust*|src-tauri/src/*ed25519*|src/features/settings/Source*.tsx|src/features/settings/source*.ts|src/features/settings/Settings.tsx|src/features/account/*|src/shared/model/account*|src/shared/storage/*|src/shared/api/api.ts|src/shared/lib/source*|src-tauri/Cargo.toml|Cargo.toml|Cargo.lock|tauri.conf.json|src-tauri/tauri.conf.json|sdk/source-plugin/*|scripts/*source*|tests/*source*|tests/*security*)
                 protected+="- $path"$'\n'
                 ;;
               *)
@@ -55,9 +55,9 @@ jobs:
               echo
               printf '%s' "$protected"
               echo
-              echo "Do not overwrite these files wholesale. Verify Source Center, publisher trust/pinning, account/session behavior, Keychain integration, and Tauri command registration remain intact."
+              echo "Do not overwrite these files wholesale. Review Source Center and source runtime, Trusted Publisher/Ed25519 pinning, account/session protections, Keychain-backed credentials, shared storage/API behavior, and Tauri command/dependency registration."
             else
-              echo "No paths from the current protected-path list were changed."
+              echo "No paths from the expanded protected-path list were changed."
             fi
             echo
             echo "### Other changed paths"
