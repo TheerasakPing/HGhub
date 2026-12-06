@@ -62,7 +62,6 @@ hyper-util = { version = "0.1.21", features = ["client-proxy", "client-proxy-sys
 # the app WebView's local-media transport (see linux_webview.rs).
 [target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
-libc = "0.2"
 
 [dev-dependencies]
 getrandom = "=0.3.4"
