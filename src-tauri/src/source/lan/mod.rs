@@ -1619,11 +1619,11 @@ impl LanRuntime {
             .filter(|expected| !expected.trim().is_empty())
             .is_some_and(|expected| expected != peer_ident.device_id.as_str())
         {
-            return Err(crate::i18n_err::key("error.lanPeerIdentityMismatch"));
+            return Err(crate::i18n_err::key("error.lanPeerVerifyFailed"));
         }
         if let Some(ref paired) = paired_rec {
             if peer_ident.device_id != paired.peer_device_id {
-                return Err(crate::i18n_err::key("error.lanPeerIdentityMismatch"));
+                return Err(crate::i18n_err::key("error.lanPeerVerifyFailed"));
             }
         }
 
