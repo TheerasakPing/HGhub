@@ -48,8 +48,7 @@
     "test:posts-tabs": "node scripts/test-posts-tabs.mjs",
     "test:category-hitbox": "node scripts/test-category-hitbox.mjs",
     "test:source-center": "node scripts/test-source-center.mjs",
-    "check:i18n-semantic": "node scripts/check-i18n-semantic-packs.mjs",
-    "test:i18n-semantic": "node scripts/check-i18n-semantic-packs.mjs"
+    "check:i18n-semantic": "node scripts/check-i18n-semantic-packs.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
