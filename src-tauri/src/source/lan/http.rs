@@ -649,7 +649,7 @@ async fn handle_v2_connect_request(
             write_json(
                 stream,
                 "401 Unauthorized",
-                &json!({ "ok": false, "error": crate::i18n_err::key("error.lanPeerIdentityMismatch"), "code": "unpaired" }),
+                &json!({ "ok": false, "error": crate::i18n_err::key("error.lanPeerVerifyFailed"), "code": "identity_mismatch" }),
             )
             .await;
             return;
