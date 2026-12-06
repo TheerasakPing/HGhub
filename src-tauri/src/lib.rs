@@ -4,6 +4,8 @@ mod apple_proxy;
 mod authors;
 mod cache;
 mod env;
+mod i18n_err;
+mod i18n_packs;
 #[cfg(target_os = "ios")]
 mod ios_layout;
 #[cfg(any(target_os = "ios", test))]
@@ -307,6 +309,7 @@ pub fn run() {
             }
             if let Ok(dir) = app.path().app_data_dir() {
                 let _ = std::fs::create_dir_all(&dir);
+                i18n_packs::bind(&dir);
                 logging::bind(&dir);
                 // 上次选择的线路（设置 → 线路）在启动时恢复
                 net::bind_base(&dir);
@@ -439,6 +442,11 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            i18n_packs::commands::i18n_fetch_registry,
+            i18n_packs::commands::i18n_download_pack,
+            i18n_packs::commands::i18n_list_installed,
+            i18n_packs::commands::i18n_read_pack,
+            i18n_packs::commands::i18n_remove_pack,
             api::platform::app_boot,
             media_http_origin,
             media_stats::media_rx_bytes,
