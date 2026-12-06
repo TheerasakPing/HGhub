@@ -32,7 +32,7 @@ assert.match(storage, /export function readLocaleBarDismissed/, "Dismissal read 
 assert.match(storage, /export function writeLocaleBarDismissed/, "Dismissal write helper missing");
 assert.match(shell, /<QuickLanguageBar surface="launch" suppressed=\{settingsOpen/, "QuickLanguageBar must be mounted in the pre-source shell and suppressed behind Settings");
 assert.ok(styles.includes(".qlb-root"), "Quick language bar styles missing");
-const keys = [...new Set([...component.matchAll(/\btr\\("([^"]+)"/g)].map((match) => match[1]))];
+const keys = [...new Set([...component.matchAll(/\btr\("([^"]+)"/g)].map((match) => match[1]))];
 const missing = keys.filter((key) => !(key in thai.messages));
 assert.deepEqual(missing, [], "Thai semantic pack is missing QuickLanguageBar translations");
 console.log(`QuickLanguageBar integration: PASS — ${keys.length} literal Thai translation keys, lazy registry loading, persisted dismissal, and pre-source shell mount.`);
