@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { readStorage, STORAGE_KEYS } from "../storage/storage";
+import { loadSemanticPack, resolveSemanticMessage } from "./semanticCatalog";
 
 /**
  * 界面语言。源语言是简体中文：`tr("简体原文")` 以原文为键，简体不需要词典；
@@ -49,7 +50,7 @@ function fill(text: string, params: Param[]): string {
 
 /** 翻译一条界面文案；`{0}`、`{1}` 是按顺序传入的参数。未收录的文案原样显示（简体）。 */
 export function tr(source: string, ...params: Param[]): string {
-  return fill(dictionary?.[source] ?? source, params);
+  return fill(resolveSemanticMessage(source, dictionary) ?? dictionary?.[source] ?? source, params);
 }
 
 /** 只标记、不翻译：用于模块级常量。使用处必须再用 `tr()` 显示，语言切换后才会更新。 */
@@ -67,11 +68,12 @@ function applyDocument() {
 
 async function loadDictionary(locale: Locale): Promise<Dictionary | null> {
   if (locale === "zh-CN") return null;
-  try {
-    return (await loaders[locale]()).default;
-  } catch {
-    return null;
-  }
+  const legacy = await loaders[locale]().then((module) => module.default).catch(() => ({}));
+  const semantic = await loadSemanticPack(locale).catch(() => ({}));
+  if (!Object.keys(legacy).length && !Object.keys(semantic).length) return null;
+  // Semantic upstream keys take precedence; legacy source-text entries remain as a
+  // compatibility fallback until every call site has been migrated.
+  return { ...legacy, ...semantic };
 }
 
 /** 启动时调用：只加载词典并应用，不写存储；词典加载失败时退回简体。 */
