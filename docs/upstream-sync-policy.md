@@ -7,7 +7,7 @@ This fork tracks `zxsos/HGhubX` as its upstream source.
 | Branch | Purpose | Rule |
 |---|---|---|
 | `upstream-sync` | Mirror of `zxsos/HGhubX:main` | Keep identical to the upstream default branch; never add fork-only commits here |
-| `main` | Fork's stable integration line | Update only through reviewed pull requests |
+| `main` | Fork's stable integration line | Receive upstream sync PRs; update only through review |
 | `feat/source-center-trust` | Fork-owned Source Center and trust features | Preserve; do not reset, rebase destructively, or overwrite from upstream |
 | `integration/upstream-i18n` | Ongoing integration work | Resolve upstream changes surgically and run the required checks before promotion |
 | `chore/upstream-sync-policy` | Sync policy and automation changes | Documentation/automation work only |
@@ -16,11 +16,11 @@ This fork tracks `zxsos/HGhubX` as its upstream source.
 
 1. Fetch the latest `zxsos/HGhubX:main` commit.
 2. Move `upstream-sync` to that exact upstream commit using a normal fast-forward update. Do not force-update it.
-3. Compare `upstream-sync` with the fork's integration target and produce a changed-file/commit report.
-4. Open a sync pull request from `upstream-sync` into the selected fork integration branch. Do not merge automatically.
+3. Compare `upstream-sync` with the fork's `main` and produce a changed-file/commit report.
+4. Open a sync pull request from `upstream-sync` into the fork's `main`. Do not merge automatically.
 5. Review conflicts and behavior-sensitive changes manually.
 6. Run frontend checks, Rust checks, platform builds, and regression tests required by the changed areas.
-7. Merge only after review and required checks pass.
+7. Merge only after review and required checks pass. Then forward-port the updated `main` into `feat/source-center-trust` and `integration/upstream-i18n` through separate reviewed PRs.
 
 ## Protected fork-owned areas
 
