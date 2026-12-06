@@ -45,6 +45,20 @@ These areas require explicit review before any upstream sync can change or remov
 
 The protected list is a review policy, not a claim that every path is isolated. Shared files must be merged surgically. Never replace an entire shared file with its upstream version without reviewing and preserving fork-owned behavior.
 
+## Known compatibility gates
+
+The following are concrete differences found during source inspection of `feat/source-center-trust` against the current upstream `main`. They are mandatory manual-review gates for every sync that touches these areas:
+
+| Area | Fork-owned behavior to preserve | Upstream compatibility risk |
+|---|---|---|
+| Trusted Publisher | `source/store.rs` persists trusted publisher records and pinned public keys; `source/verify.rs` exposes `verify_package_with_trusted_keys`; `source/commands.rs` exposes trust/untrust commands and applies pinned keys during verification | Current upstream `source/store.rs` and `source/commands.rs` do not contain the trusted-publisher persistence/command flow, and upstream `source/verify.rs` does not expose the fork's pinned-key verification entry point |
+| Keychain | `session.rs` uses `tauri-plugin-keyring-store`, keeps session tokens out of serialized session data on supported platforms, and scopes saved credentials by account and origin | Current upstream `session.rs` serializes the session token in its persisted model, and upstream `src-tauri/Cargo.toml` does not include the fork's keyring-store dependency |
+| Source Center | `src/features/settings/SourceCenter.tsx`, source directory metadata, publisher management, and associated Tauri commands | Upstream source changes must not remove or bypass the fork's directory and publisher workflows |
+| LAN / trust boundary | Review the fork's source transfer and trust checks together with upstream's new `source/lan/*` crypto, pairing, and sync modules | Upstream replaces/removes parts of the previous LAN transfer path; protocol and trust behavior must be reviewed as a migration, not copied file-by-file |
+| Shared application wiring | `src-tauri/src/lib.rs`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src/shared/api/api.ts`, and Settings registration | Upstream changes can silently drop fork-only commands, dependencies, API bindings, or UI entry points |
+
+**Blocking rule:** Do not merge an upstream sync that removes or bypasses Trusted Publisher pinning or Keychain-backed credential storage. First port the upstream changes surgically while retaining the fork-owned behavior, then add regression tests proving both features still work. A green generic CI run is not sufficient evidence for these feature-specific guarantees.
+
 ## Required checks
 
 At minimum, select checks based on the changed paths:
@@ -53,6 +67,7 @@ At minimum, select checks based on the changed paths:
 - Rust/Tauri: formatting, tests, and compilation for supported targets
 - Source Center: source manifest, signature verification, publisher pinning, install/update/remove, and failure-path tests
 - Account/session: login/session lifecycle, local persistence, and migration regression tests
+- LAN: pairing authentication, key derivation, encrypted framing, replay rejection, peer trust, and sync regression tests
 - Packaging: platform-specific build and install/upgrade checks where applicable
 
 A check is not considered passed unless its actual CI or local execution result is available. Static inspection alone must be reported as review, not as a test pass.
