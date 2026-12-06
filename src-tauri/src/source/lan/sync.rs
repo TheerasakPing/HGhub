@@ -684,7 +684,7 @@ pub(crate) async fn import_source_package_local(
         return Err(crate::i18n_err::key("error.lanRemoteUrlRejected"));
     }
 
-    let pkg = Arc::new(decode_package_input(trimmed)?);
+    let pkg = decode_package_input(trimmed)?;
     validate_package(&pkg)?;
 
     let incoming_sha = code_sha256_hex(&pkg.code);
@@ -712,7 +712,7 @@ pub(crate) async fn import_source_package_local(
         store.allow_untrusted(),
         &trusted_keys,
     )?;
-    invoke_source(store.clone(), Arc::clone(&pkg), "init", json!({}), Some(6)).await?;
+    invoke_source(store.clone(), pkg.clone(), "init", json!({}), Some(6)).await?;
     let prev_active = store.snapshot().active_source_id;
     let summary = store.install(pkg, sig_info, activate_if_none)?;
     if apply_runtime_side_effects && (prev_active.is_none() && summary.active || prev_active.as_deref() == Some(summary.id.as_str())) {
