@@ -3,8 +3,9 @@ import { readStorage, STORAGE_KEYS } from "../storage/storage";
 import { loadSemanticPack, resolveSemanticMessage } from "./semanticCatalog";
 
 /**
- * 界面语言。源语言是简体中文：`tr("简体原文")` 以原文为键，简体不需要词典；
- * 繁体、英文与泰文词典在切换到对应语言时才按需加载（独立 chunk）。
+ * Locale switching keeps the existing settings contract while resolving legacy source-text
+ * calls through the upstream semantic-key packs. Unknown or context-ambiguous strings
+ * continue to use the legacy dictionaries until their call sites are migrated.
  */
 export type Locale = "zh-CN" | "zh-TW" | "en" | "th";
 
