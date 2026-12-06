@@ -18,6 +18,7 @@ import { Button } from "../shared/ui/ios/controls";
 import { Modal, ToastHost } from "../shared/ui/ui";
 import OledBurnInGuard from "../shared/ui/OledBurnInGuard";
 import ErrorBoundary from "../shared/ui/ErrorBoundary";
+import QuickLanguageBar from "../shared/ui/QuickLanguageBar";
 
 const Settings = lazy(() => import("../features/settings/Settings"));
 
@@ -286,6 +287,7 @@ function SourceGate() {
               </Suspense>
             </div>
           )}
+          <QuickLanguageBar surface="launch" suppressed={settingsOpen || Boolean(pendingDeepLink || pendingSourceFile)} />
           <ToastHost />
         </div>
       ) : (
