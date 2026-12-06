@@ -706,4 +706,30 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn bind_hardens_existing_peer_file_before_loading_pair_keys() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "hghubx-peer-store-mode-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lan_peers.json");
+        fs::write(&path, r#"{"deviceId":"mode-test","peers":[]}"#).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+
+        let store = PeerStore::new();
+        store.bind(&dir);
+
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert_eq!(store.device_id(), "mode-test");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
