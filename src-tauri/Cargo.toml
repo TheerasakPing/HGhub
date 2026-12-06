@@ -49,6 +49,8 @@ base64 = "0.22"
 percent-encoding = "2"
 once_cell = "1"
 ring = "0.17"
+socket2 = "0.6"
+libc = "0.2"
 url = "2"
 flate2 = "1.1"
 rquickjs = "0.14"
@@ -60,7 +62,6 @@ hyper-util = { version = "0.1.21", features = ["client-proxy", "client-proxy-sys
 # the app WebView's local-media transport (see linux_webview.rs).
 [target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
-libc = "0.2"
 
 [dev-dependencies]
 getrandom = "=0.3.4"
@@ -109,6 +110,12 @@ tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
 tauri-plugin-updater = "=2.14.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
+] }
 # 读 HKCU Internet Settings 判断系统代理是否启用（只报 bool，地址交给 reqwest system-proxy）。
 winreg = "0.56"
 

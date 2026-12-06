@@ -1,0 +1,58 @@
+name: LAN v2 Compatibility Gate
+
+on:
+  push:
+    branches:
+      - chore/upstream-compatibility-port
+  pull_request:
+    branches:
+      - feat/source-center-trust
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lan-v2-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend contract and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Version fields
+        run: node scripts/check-version-sync.mjs
+      - name: i18n dictionaries
+        run: node scripts/check-i18n.mjs
+      - name: Build frontend
+        run: pnpm build
+
+  rust:
+    name: Rust LAN v2 compile and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install-webkitgtk
+        with:
+          cache-key: apt-webkit-ubuntu24-lan-v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          key: lan-v2-compatibility
+      - name: Cargo check
+        working-directory: src-tauri
+        run: cargo check --all-targets
+      - name: Cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets
+      - name: Cargo test
+        working-directory: src-tauri
+        run: cargo test --lib

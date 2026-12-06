@@ -6,11 +6,32 @@ use super::manifest::{
 use super::verify::SignatureInfo;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use ring::digest::{digest, SHA256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(crate) fn code_sha256_hex(code: &str) -> String {
+    let digest = digest(&SHA256, code.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest.as_ref() {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogSourceRecord {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub code_sha256: String,
+    pub active: bool,
+    pub is_demo: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -340,6 +361,47 @@ impl SourceStore {
         let g = self.inner.read().unwrap_or_else(|e| e.into_inner());
         let rec = g.registry.records.get(id)?;
         g.packages.get(&(rec.id.clone(), rec.version.clone())).cloned()
+    }
+
+    /// Returns the current installed package as serialized JSON for LAN transport.
+    pub fn get_package_raw(&self, id: &str) -> Option<String> {
+        let pkg = self.get_package(id)?;
+        serde_json::to_string(&pkg).ok()
+    }
+
+    /// Returns source catalog metadata without exposing per-source KV state.
+    pub fn catalog_records(&self) -> Vec<CatalogSourceRecord> {
+        let entries: Vec<(String, String, String, bool)> = {
+            let g = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            let active_id = g.registry.active_source_id.as_deref();
+            g.registry.records.values().map(|rec| (
+                rec.id.clone(),
+                rec.name.clone(),
+                rec.version.clone(),
+                active_id == Some(rec.id.as_str()),
+            )).collect()
+        };
+        let mut items: Vec<CatalogSourceRecord> = entries.into_iter().filter_map(
+            |(id, name, version, active)| {
+                let pkg = self.get_package(&id)?;
+                let digest = digest(&SHA256, pkg.code.as_bytes());
+                let mut code_sha256 = String::with_capacity(digest.as_ref().len() * 2);
+                for byte in digest.as_ref() {
+                    use std::fmt::Write as _;
+                    let _ = write!(&mut code_sha256, "{byte:02x}");
+                }
+                Some(CatalogSourceRecord {
+                    is_demo: id == "com.hghubx.demo-offline",
+                    id,
+                    name,
+                    version,
+                    code_sha256,
+                    active,
+                })
+            }
+        ).collect();
+        items.sort_by(|a, b| b.active.cmp(&a.active).then_with(|| a.name.cmp(&b.name)));
+        items
     }
 
     pub fn install(
