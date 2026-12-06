@@ -189,6 +189,7 @@ The following compatibility work has been committed on the dedicated Fork branch
 - Added native LAN dependencies (`socket2`, Unix `libc`, Windows `windows-sys`) to the manifest and lockfile.
 - Registered all 17 LAN v2 commands alongside the 12 legacy v1 commands.
 - Added typed LAN v2 frontend API wrappers while retaining the existing v1 wrappers.
+- Added `.github/workflows/lan-v2-compatibility.yml` for frontend build, Cargo check, clippy, and Rust tests on the compatibility branch / internal PRs. No run has been reported for the current branch head yet.
 - Added replay rejection for QR/PIN pairing requests and extended replay retention to the full pairing-window lifetime.
 - Bound paired handshakes to the stored peer device ID and validate an expected discovered device ID on connect.
 - Unpairing now closes active sessions associated with that pair ID.
