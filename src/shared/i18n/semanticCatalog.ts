@@ -1,47 +1,46 @@
 import zhCNPack from "../../../i18n/packs/zh-CN.json";
 
-type Pack = { messages: Record<string, string> };
-type LocalePack = { default: Pack };
-
 const baseMessages = zhCNPack.messages as Record<string, string>;
-let reverseBaseMap: Map<string, string> | null = null;
+let reverseBaseMap: Map<string, string[]> | null = null;
 
-function findMessageKey(source: string): string | null {
-  if (Object.prototype.hasOwnProperty.call(baseMessages, source)) return source;
+function findMessageKeys(source: string): string[] {
+  if (Object.prototype.hasOwnProperty.call(baseMessages, source)) return [source];
   if (!reverseBaseMap) {
     reverseBaseMap = new Map();
     for (const [key, value] of Object.entries(baseMessages)) {
-      if (!reverseBaseMap.has(value)) reverseBaseMap.set(value, key);
+      const keys = reverseBaseMap.get(value) ?? [];
+      keys.push(key);
+      reverseBaseMap.set(value, keys);
     }
   }
-  return reverseBaseMap.get(source) ?? null;
+  return reverseBaseMap.get(source) ?? [];
 }
 
 /** Load the exact upstream semantic-key pack for a locale. */
 export async function loadSemanticPack(locale: string): Promise<Record<string, string>> {
-  let pack: LocalePack;
   switch (locale) {
     case "zh-TW":
-      pack = await import("../../../i18n/packs/zh-TW.json") as LocalePack;
-      break;
+      return (await import("../../../i18n/packs/zh-TW.json")).default.messages;
     case "en":
-      pack = await import("../../../i18n/packs/en.json") as LocalePack;
-      break;
+      return (await import("../../../i18n/packs/en.json")).default.messages;
     case "th":
-      pack = await import("../../../i18n/packs/th.json") as LocalePack;
-      break;
+      return (await import("../../../i18n/packs/th.json")).default.messages;
     default:
       return {};
   }
-  return pack.default.messages;
 }
 
 /**
- * Bridge existing tr("简体原文") call sites to upstream semantic keys.
- * This lets the app migrate incrementally without silently changing unknown strings.
+ * Bridge existing tr("简体原文") calls to upstream semantic keys.
+ * Duplicate source text is translated only when every candidate has the same
+ * localized value; context-sensitive duplicates deliberately fall back to the
+ * legacy dictionary until their call sites are migrated to explicit keys.
  */
 export function resolveSemanticMessage(source: string, activeMessages: Record<string, string> | null): string | null {
-  const key = findMessageKey(source);
-  if (!key) return null;
-  return activeMessages?.[key] ?? baseMessages[key] ?? null;
+  const keys = findMessageKeys(source);
+  if (!keys.length) return null;
+  const values = keys.map((key) => activeMessages?.[key] ?? baseMessages[key] ?? null);
+  if (values.some((value) => value === null)) return null;
+  const uniqueValues = new Set(values);
+  return uniqueValues.size === 1 ? values[0] : null;
 }
