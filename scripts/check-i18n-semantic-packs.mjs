@@ -28,6 +28,9 @@ for (const locale of locales) {
     assert.equal(typeof value, "string", `${locale}.${key}: translation must be a string`);
     assert.ok(value.trim(), `${locale}.${key}: translation must not be empty`);
     assert.equal(placeholders(value), placeholders(base.messages[key]), `${locale}.${key}: placeholder mismatch`);
+    if (locale === "th") {
+      assert.doesNotMatch(value, /[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]/u, `${locale}.${key}: Thai translation contains untranslated CJK text`);
+    }
   }
 }
 assert.equal(packs.th.author, "@TheerasakPing", "Thai pack author metadata changed unexpectedly");
