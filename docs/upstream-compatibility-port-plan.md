@@ -178,7 +178,25 @@ Retain all 12 legacy command names until the replacement UI and existing TV-clie
 - Source Center commands and publisher UI remain operational.
 - macOS and Android builds pass; LAN E2E is run on real devices.
 
-## 9. Current decision
+## 9. Implementation progress (Fork branch: `chore/upstream-compatibility-port`)
+
+The following compatibility work has been committed on the dedicated Fork branch:
+
+- Added `source/lan/{crypto,discovery,http,sync,legacy,mod}.rs` as an additive LAN v2 subsystem.
+- Kept the existing `source/lan_push.rs` module in the tree and preserved its legacy Tauri invoke contract by registering the extracted v1 compatibility commands from `source/lan/legacy.rs`.
+- Added Fork-compatible `SourceStore::catalog_records`, `get_package_raw`, and `code_sha256_hex` adapters without replacing the Fork's Trusted Publisher registry.
+- LAN package import now uses `verify_package_with_trusted_keys` and the persisted user-pinned publisher keys; it does not use the test-only empty-key verifier.
+- Added native LAN dependencies (`socket2`, Unix `libc`, Windows `windows-sys`) to the manifest and lockfile.
+- Registered all 17 LAN v2 commands alongside the 12 legacy v1 commands.
+- Added typed LAN v2 frontend API wrappers while retaining the existing v1 wrappers.
+- Added replay rejection for QR/PIN pairing requests and extended replay retention to the full pairing-window lifetime.
+- Bound paired handshakes to the stored peer device ID and validate an expected discovered device ID on connect.
+- Unpairing now closes active sessions associated with that pair ID.
+- Peer-store migration, corrupt-file preservation, key redaction, and Unix permission hardening remain part of the same branch.
+
+**Verification status:** static source checks only. No Cargo check/test, TypeScript build, platform build, migration execution, or real-device LAN E2E has been run. This branch is not production-ready until those gates pass.
+
+## 10. Current decision
 
 **Do not merge or wholesale-copy upstream files.** The safe path is an additive compatibility port with a dedicated LAN v2 subsystem, a peer-store migration, a Tauri adapter, and selective source/runtime changes.
 
