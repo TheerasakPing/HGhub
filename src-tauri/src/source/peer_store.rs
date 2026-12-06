@@ -330,12 +330,18 @@ impl PeerStore {
                         std::process::id()
                     ));
                     if backup.exists() || fs::rename(&path, &backup).is_err() {
+                        // Keep the unreadable original untouched and disable persistence so
+                        // later peer updates cannot accidentally replace it.
+                        guard.path = None;
                         return;
                     }
                 }
             },
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return,
+            Err(_) => {
+                guard.path = None;
+                return;
+            },
         }
         let _ = save_file(&path, &guard);
     }
