@@ -13,6 +13,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub(crate) fn code_sha256_hex(code: &str) -> String {
+    let digest = digest(&SHA256, code.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest.as_ref() {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
 #[derive(Debug, Clone)]
 pub struct CatalogSourceRecord {
     pub id: String,
