@@ -91,3 +91,17 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Added the matching TypeScript IPC methods and response/progress types. Dependency review found the i18n module's required crates already present in the fork; upstream-only `socket2` / `windows-sys` belong to its separate shared network-pool changes and were not imported.
 - The reviewed upstream snapshot has `TRUSTED_KEYS = []`. Its bootstrap path restricts registry retrieval to the canonical GitHub release origin; Ed25519 registry signature verification is not active until a trusted public key is configured. Do not describe the registry as signature-verified before that release gate is completed.
 - Validation in this change was static against imported source and JSON contents. The Node checker, TypeScript build, browser regression tests, and native Tauri tests have not yet been executed in a local runtime.
+
+
+## Frontend runtime and Settings integration
+
+- Ported upstream `src/shared/i18n/packs.ts` and `src/shared/i18n/index.ts` into the Fork.
+- Extended the upstream built-in locale catalog with Thai (`th`), including native metadata and a local JSON import. Thai is bundled and is not treated as a downloadable community pack.
+- Retained the Fork's existing `src/shared/i18n/locales/{zh-TW,en,th}` dictionaries as a compatibility fallback. The semantic-key upstream pack takes precedence; legacy source-text entries remain available for strings that are not yet safely mappable.
+- Kept the public `tr(string)` and generic `N_(string)` contracts so existing Fork call sites continue compiling while migration proceeds. Source-text duplicates with divergent translations do not silently select a semantic key.
+- Added the upstream `LanguageSettings` pack manager UI and styles, adapted to the Fork's `useStore().toast` and existing inline confirmation patterns.
+- Replaced the old four-button locale selector in the General Settings section with the integrated language manager. The application already invokes `initLocale()` from `src/main.tsx` and the TV bootstrap, so no duplicate startup initialization was introduced.
+- Static checks confirm that all translation keys used by the new LanguageSettings component exist in the Thai pack, the expected native IPC methods and Tauri registrations are present, and Thai remains in the built-in locale list.
+- The UI now supports bundled language switching, registry refresh, community pack download/progress, switching installed packs, updates, and removal. These flows have not yet been exercised in a running app.
+- QuickLanguageBar has not yet been ported or integrated; it is a separate optional surface after the Settings runtime is validated.
+- TypeScript/Vite build, semantic-pack checker execution, Rust compilation/tests, and UI/native runtime regression tests remain pending because this work session used GitHub source operations only.
