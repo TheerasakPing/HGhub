@@ -135,3 +135,11 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Security gate remains open: upstream and Fork both currently define `TRUSTED_KEYS = []`. Registry Ed25519 signature verification is therefore not active; bootstrap mode fetches the registry directly from the canonical GitHub Release origin and marks `verifiedSignature=false`. Do not add a guessed key. Configure a key only after independently verifying the official publisher key or using a user-owned signing key and matching release workflow.
 - Rechecked the live upstream `i18n-packs` GitHub Release on 2026-12-06: it contains `registry.v2.json` and the current Thai v2 asset, but no `registry.v2.json.sig` asset. This confirms there is currently no complete signed-registry release artifact to trust or pin; enabling a key now would break registry refresh until the upstream publisher publishes the signature asset and its public key is independently verified.
 - The registry and pack transport enforce bounded response sizes, HTTPS, redirect restrictions, pack SHA-256 checks, strict schema validation, and atomic persistence. These controls reduce risk but do not replace the missing registry trust anchor.
+
+
+## CI integration for the migration branch
+
+- Enabled the existing CI workflow on pushes to `integration/upstream-i18n` in addition to `main`, so this branch can receive build/test feedback without opening or merging a PR.
+- Added frontend CI steps for `pnpm check:i18n-semantic` and `pnpm test:quick-language-bar` before the production frontend build.
+- These checks are source-level/static checks; the existing `pnpm build` remains the TypeScript/Vite compile gate and Rust `cargo check --all-targets` / `cargo test --lib` remain separate gates.
+- Workflow execution must be verified from GitHub Actions after the workflow change lands; a committed workflow definition alone is not evidence of a passing run.
