@@ -38,8 +38,20 @@ for (const [key, value] of Object.entries(base.messages)) {
   keys.push(key);
   duplicateValues.set(value, keys);
 }
-const ambiguousGroups = [...duplicateValues.values()].filter((keys) => keys.length > 1);
+const duplicateGroups = [...duplicateValues.values()].filter((keys) => keys.length > 1);
 console.log(`i18n semantic packs: PASS — ${baseKeys.length} keys across ${locales.join(", ")}; placeholders match.`);
-if (ambiguousGroups.length) {
-  console.warn(`i18n semantic bridge advisory: ${ambiguousGroups.length} duplicated base-text groups use upstream first-match mapping.`);
+
+for (const locale of locales) {
+  let safeGroups = 0;
+  let ambiguousGroups = 0;
+  for (const keys of duplicateGroups) {
+    const localizedValues = new Set(keys.map((key) => packs[locale].messages[key] ?? base.messages[key]));
+    if (localizedValues.size === 1) {
+      safeGroups += 1;
+      assert.equal([...localizedValues][0], packs[locale].messages[keys[0]] ?? base.messages[keys[0]]);
+    } else {
+      ambiguousGroups += 1;
+    }
+  }
+  console.log(`semantic bridge ${locale}: ${safeGroups} duplicate groups resolve safely; ${ambiguousGroups} remain context-ambiguous and must use the legacy fallback.`);
 }
