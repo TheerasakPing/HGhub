@@ -112,3 +112,12 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Extended `check:i18n-semantic` to report duplicate source-text groups per locale using the same safety rule as the runtime bridge: a duplicate group is resolvable only when every candidate key has the same localized value.
 - Context-ambiguous groups are explicitly reported as requiring the retained legacy dictionary fallback; the checker no longer incorrectly describes the bridge as using upstream first-match mapping.
 - The checker change is committed but has not been executed in a local Node runtime in this session.
+
+
+## Quick Language Bar integration
+
+- Ported the upstream `QuickLanguageBar` component and its dedicated stylesheet into the Fork.
+- Mounted it in the pre-source onboarding shell, where users can switch language before selecting/activating a source. It is suppressed while Settings is open.
+- Added a dedicated persistent dismissal key (`hghubx_locale_bar_dismissed_v1`) with storage-failure-safe helpers; dismissal is independent of cache clearing.
+- The registry remains lazy: opening the language popover triggers refresh only when the registry is idle or previously failed. Agreement already has its own language selector, so the quick bar is not duplicated there.
+- Added `npm run test:quick-language-bar` for source-level integration, Thai key coverage, storage and mount checks. This script is committed but has not yet been executed in a local Node environment.
