@@ -1617,7 +1617,7 @@ impl LanRuntime {
         if device_id
             .as_deref()
             .filter(|expected| !expected.trim().is_empty())
-            .is_some_and(|expected| expected != peer_ident.device_id)
+            .is_some_and(|expected| expected != peer_ident.device_id.as_str())
         {
             return Err(crate::i18n_err::key("error.lanPeerIdentityMismatch"));
         }
