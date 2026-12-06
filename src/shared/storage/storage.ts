@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   theme: "hghubx_theme",
   autoLine: "hghubx_auto_line",
   locale: "hghubx_locale",
+  localeBarDismissed: "hghubx_locale_bar_dismissed_v1",
   haptic: "hghubx_haptic_v1",
   homePages: "hghubx_home_pages_v1",
   tagsCache: "hghubx_tags_cache_v1",
@@ -42,5 +43,25 @@ export function readStorage(key: StorageKey): string | null {
     return legacy;
   } catch {
     return null;
+  }
+}
+
+
+/** Read the quick-language-bar dismissal independently from cache-clearing storage. */
+export function readLocaleBarDismissed(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.localeBarDismissed) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Persist the user's explicit dismissal; failures leave the bar available next launch. */
+export function writeLocaleBarDismissed(dismissed: boolean): void {
+  try {
+    if (dismissed) localStorage.setItem(STORAGE_KEYS.localeBarDismissed, "1");
+    else localStorage.removeItem(STORAGE_KEYS.localeBarDismissed);
+  } catch {
+    // Storage may be unavailable in private/restricted contexts; keep the in-memory state.
   }
 }
