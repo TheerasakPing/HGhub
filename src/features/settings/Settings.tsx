@@ -30,7 +30,8 @@ import IdleControlsSetting from "./IdleControlsSetting";
 import PlaybackControlSettings from "./PlaybackControlSettings";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
 import { IBack, IBoltF, IBroom, IChevR, ICompress, IClose, IFileText, IFilm, IFilter, IGlobe, IHeart, IInfo, ILink, ILockF, IMoon, IRefresh, IScan, ISettings, IShare, ISpark, ISun, IVol, IVolMute, Logo } from "../../shared/ui/icons";
-import { LOCALE_OPTIONS, N_, setLocale, tr, useLocale, type Locale } from "../../shared/i18n";
+import { LOCALE_OPTIONS, N_, tr, useLocale } from "../../shared/i18n";
+import LanguageSettings from "./LanguageSettings";
 
 const SETTING_GROUP_TITLES = {
   general: N_("通用"),
@@ -49,7 +50,6 @@ const CACHE_LIMIT_TIERS = [128, 256, 512, 1024, 0] as const;
 export default function Settings({ onBack, initialSection }: { onBack: () => void; wide: boolean; initialSection?: "内容偏好" }) {
   const locale = useLocale();
   const hapticLevel = useHapticLevel();
-  const [localeBusy, setLocaleBusy] = useState(false);
   const { theme, themePreference, setTheme, favs, history, muteOnStartup, setMuteOnStartup, preferHevc, setPreferHevc, balanceVolume, setBalanceVolume, startupTab, setStartupTab, ambientGlow, setAmbientGlow, skipIntroSecs, skipOutroSecs, hiddenPlaybackButtons, oledGuard, setOledGuard, strictSecurity, strictSecurityReady, securityPending, setStrictSecurity, toast, capabilities, activeSource, stack } = useStore();
   const { preferences: contentPrefs } = useContentPreferences();
   const [scrolled, setScrolled] = useState(false);
@@ -220,23 +220,11 @@ export default function Settings({ onBack, initialSection }: { onBack: () => voi
               <span className="ios-setting-icon"><IGlobe size={16} /></span>
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] text-on">{tr("语言")}</div>
-                <div className="text-[12px] text-mut">{tr("默认简体中文；切换后立即生效")}</div>
+                <div className="text-[12px] text-mut">{tr("切换界面语言；内置语言可离线使用")}</div>
               </div>
-              <SegmentedControl className="ios-language-picker" aria-label={tr("界面语言")} activeIndex={LOCALE_OPTIONS.findIndex((o) => o.id === locale)}>
-                {LOCALE_OPTIONS.map((option) => (
-                  <Button key={option.id} type="button" disabled={localeBusy} aria-pressed={locale === option.id}
-                    onClick={() => {
-                      if (localeBusy || option.id === locale) return;
-                      setLocaleBusy(true);
-                      void setLocale(option.id as Locale)
-                        .catch((e) => toast(e instanceof Error ? e.message : tr("语言包加载失败"), "info"))
-                        .finally(() => setLocaleBusy(false));
-                    }}>
-                    {option.label}
-                  </Button>
-                ))}
-              </SegmentedControl>
             </div>
+            <LanguageSettings open={openGroups.has("general")} />
+
             {isMobile && <div className="ios-settings-row flex-wrap">
               <span className="ios-setting-icon"><IBoltF size={16} /></span>
               <div className="flex-1 min-w-0">
