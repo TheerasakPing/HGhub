@@ -45,7 +45,7 @@ The upstream `src/shared/i18n/index.ts` depends on new API types and Tauri comma
    - Port upstream `src-tauri/src/i18n_packs/` and `i18n_err.rs`.
    - Wire commands and progress events into the fork's existing Tauri builder without replacing fork-only commands.
    - Review dependency and lockfile changes before applying them.
-   - Keep downloads HTTPS-only, bounded, signature-verified, digest-verified, and stored under the app's data directory.
+   - Keep downloads HTTPS-only, bounded, digest-verified, and stored under the app's data directory. Registry Ed25519 verification is conditional on a configured trusted public key; the reviewed upstream snapshot has an empty `TRUSTED_KEYS`, so bootstrap mode fetches the registry directly from the canonical GitHub release origin and does not claim a verified registry signature.
 
 3. **Settings and user experience**
    - Port the dedicated upstream language settings and quick-language UI.
@@ -71,9 +71,9 @@ The upstream `src/shared/i18n/index.ts` depends on new API types and Tauri comma
 
 - [x] Reviewed upstream i18n architecture and current fork implementation.
 - [x] Created isolated integration branch from `feat/source-center-trust`.
-- [ ] Import canonical upstream packs and semantic catalog.
+- [x] Import canonical upstream packs and add the semantic-key compatibility bridge.
 - [ ] Migrate legacy translation call sites and Thai dictionary.
-- [ ] Port native pack manager and signed registry verification.
+- [x] Port native pack manager, IPC commands, and error envelopes; signature trust-anchor configuration remains a release gate.
 - [ ] Integrate upstream language settings and quick language bar.
 - [ ] Port CI/tooling and complete test gates.
 
@@ -87,4 +87,7 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Updated the existing i18n runtime to prefer semantic messages while retaining legacy dictionaries as a fallback for strings not yet represented in the upstream catalog.
 - Added `scripts/check-i18n-semantic-packs.mjs` and npm script `check:i18n-semantic` to verify schema, exact key parity, non-empty values, and placeholder parity across all four packs.
 - The upstream base catalog contains 30 duplicated source-text groups. The bridge resolves a duplicate only when all candidate semantic keys have the same translation in the active locale; context-sensitive duplicates fall back to the legacy dictionary rather than silently choosing the first key. Current locale-level divergent duplicate counts: zh-CN 0, zh-TW 2, en 12, th 7. Explicit call-site key migration remains necessary for those groups.
-- Validation in this change was static against the imported JSON contents. The Node checker, TypeScript build, browser regression tests, and native Tauri tests have not yet been executed in a local runtime.
+- Ported the upstream Rust pack manager, strict HTTPS/download validation, bounded pack and registry sizes, SHA-256 verification, atomic app-data storage, and five Tauri IPC commands. Wired the manager into the existing app setup without replacing fork-specific commands.
+- Added the matching TypeScript IPC methods and response/progress types. Dependency review found the i18n module's required crates already present in the fork; upstream-only `socket2` / `windows-sys` belong to its separate shared network-pool changes and were not imported.
+- The reviewed upstream snapshot has `TRUSTED_KEYS = []`. Its bootstrap path restricts registry retrieval to the canonical GitHub release origin; Ed25519 registry signature verification is not active until a trusted public key is configured. Do not describe the registry as signature-verified before that release gate is completed.
+- Validation in this change was static against imported source and JSON contents. The Node checker, TypeScript build, browser regression tests, and native Tauri tests have not yet been executed in a local runtime.
