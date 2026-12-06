@@ -1,0 +1,70 @@
+name: Upstream Sync Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - integration/upstream-i18n
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review-scope:
+    if: github.head_ref == 'upstream-sync'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Report fork-owned paths requiring manual review
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          changed="$(git diff --name-only "origin/$BASE_REF...$HEAD_SHA")"
+          protected=""
+          ordinary=""
+
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              src-tauri/src/source/*|src/features/settings/SourceCenter.tsx|src/features/settings/SourceManager.tsx|src-tauri/src/session.rs|src-tauri/src/account_api.rs|src-tauri/src/api/account.rs|src/shared/model/accountData.ts|src/shared/storage/storage.ts|src-tauri/src/lib.rs|src/shared/api/api.ts|src/features/settings/Settings.tsx)
+                protected+="- $path"$'\n'
+                ;;
+              *)
+                ordinary+="- $path"$'\n'
+                ;;
+            esac
+          done <<< "$changed"
+
+          {
+            echo "## Upstream sync file review"
+            echo
+            echo "Compared upstream-sync against $BASE_REF."
+            echo
+            if [[ -n "$protected" ]]; then
+              echo "### Fork-owned/shared paths: manual review required"
+              echo
+              printf '%s' "$protected"
+              echo
+              echo "Do not overwrite these files wholesale. Verify Source Center, publisher trust/pinning, account/session behavior, Keychain integration, and Tauri command registration remain intact."
+            else
+              echo "No paths from the current protected-path list were changed."
+            fi
+            echo
+            echo "### Other changed paths"
+            echo
+            if [[ -n "$ordinary" ]]; then
+              printf '%s' "$ordinary"
+            else
+              echo "None"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
