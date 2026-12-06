@@ -9,6 +9,7 @@ import {
 } from "../api/api";
 import { readStorage, STORAGE_KEYS } from "../storage/storage";
 import { hasAcceptedAgreement } from "../storage/usageAgreement";
+import { resolveSemanticMessage } from "./semanticCatalog";
 import {
   BASE_MESSAGES,
   BUILTIN_LOCALE,
@@ -285,12 +286,15 @@ function fill(text: string, params: Param[]): string {
 }
 
 /** 翻译一条语义 Key 文案；`{0}`、`{1}` 是按顺序传入的参数。未收录的文案依次回退同语族词典、默认英语词典（中文变体除外）与简体中文基准模板。 */
-export function tr<K extends MessageKey>(key: K, ...params: Param[]): string {
+export function tr(key: string, ...params: Param[]): string {
+  const semantic = isMessageKey(key)
+    ? dictionary?.[key] || familyFallback?.[key] || defaultFallback?.[key] || BASE_MESSAGES[key]
+    : resolveSemanticMessage(key, dictionary);
   const translated =
+    semantic ||
     dictionary?.[key] ||
     familyFallback?.[key] ||
     defaultFallback?.[key] ||
-    BASE_MESSAGES[key] ||
     key;
   return fill(translated, params);
 }
