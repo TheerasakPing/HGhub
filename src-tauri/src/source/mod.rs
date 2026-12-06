@@ -3,6 +3,7 @@
 pub(crate) mod commands;
 pub(crate) mod file_import;
 pub(crate) mod lan_push;
+pub(crate) mod lan_crypto;
 pub(crate) mod manifest;
 pub(crate) mod peer_store;
 pub(crate) mod runtime;
