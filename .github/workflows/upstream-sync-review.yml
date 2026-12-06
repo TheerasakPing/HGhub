@@ -36,7 +36,7 @@ jobs:
           while IFS= read -r path; do
             [[ -z "$path" ]] && continue
             case "$path" in
-              src-tauri/src/source/*|src-tauri/src/session.rs|src-tauri/src/account_api.rs|src-tauri/src/api/account.rs|src-tauri/src/lines.rs|src-tauri/src/lib.rs|src-tauri/src/*keychain*|src-tauri/src/*credential*|src-tauri/src/*publisher*|src-tauri/src/*trust*|src-tauri/src/*ed25519*|src/features/settings/Source*.tsx|src/features/settings/source*.ts|src/features/settings/Settings.tsx|src/features/account/*|src/shared/model/account*|src/shared/storage/*|src/shared/api/api.ts|src/shared/lib/source*|src-tauri/Cargo.toml|Cargo.toml|Cargo.lock|tauri.conf.json|src-tauri/tauri.conf.json|sdk/source-plugin/*|scripts/*source*|tests/*source*|tests/*security*)
+              .github/workflows/*|.github/actions/*|SECURITY.md|src-tauri/src/source/*|src-tauri/src/session.rs|src-tauri/src/account_api.rs|src-tauri/src/api/*|src-tauri/src/lines/*|src-tauri/src/net/*|src-tauri/src/lib.rs|src-tauri/src/*keychain*|src-tauri/src/*credential*|src-tauri/src/*publisher*|src-tauri/src/*trust*|src-tauri/src/*ed25519*|src/features/settings/Source*.tsx|src/features/settings/source*.ts|src/features/settings/lan/*|src/features/settings/Settings.tsx|src/features/account/*|src/shared/model/account*|src/shared/storage/*|src/shared/api/api.ts|src/shared/lib/source*|src/shared/lan/*|src/shared/i18n/*|src-tauri/src/i18n_packs/*|i18n/*|src-tauri/Cargo.toml|src-tauri/Cargo.lock|Cargo.toml|Cargo.lock|tauri.conf.json|src-tauri/tauri.conf.json|sdk/source-plugin/*|scripts/*source*|scripts/*i18n*|tests/*)
                 protected+="- $path"$'\n'
                 ;;
               *)
@@ -51,11 +51,11 @@ jobs:
             echo "Compared upstream-sync against $BASE_REF."
             echo
             if [[ -n "$protected" ]]; then
-              echo "### Fork-owned/shared paths: manual review required"
+              echo "### Fork-owned/shared/security-sensitive paths: manual review required"
               echo
               printf '%s' "$protected"
               echo
-              echo "Do not overwrite these files wholesale. Review Source Center and source runtime, Trusted Publisher/Ed25519 pinning, account/session protections, Keychain-backed credentials, shared storage/API behavior, and Tauri command/dependency registration."
+              echo "Do not overwrite these files wholesale. Review Source Center/source runtime, Trusted Publisher and Ed25519 pinning, account/session protections, Keychain-backed credentials, LAN trust/crypto/sync, shared storage/API, i18n migration, CI/release workflows, and Tauri command/dependency registration."
             else
               echo "No paths from the expanded protected-path list were changed."
             fi
