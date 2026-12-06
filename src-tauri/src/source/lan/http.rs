@@ -837,6 +837,20 @@ async fn handle_v2_connect_request(
             return;
         }
 
+        // QR/PIN pairing proofs are reusable only within the pairing window, but a captured
+        // request must never create a second session. Keep this replay key for the full 10-minute
+        // pairing lifetime (ReplayCache is bounded and independently rate-limited).
+        let replay_key = format!("pairing|{mode}|{}|{}", req.req_id, req.nonce_a);
+        if !runtime.check_replay(replay_key) {
+            write_json(
+                stream,
+                "401 Unauthorized",
+                &json!({ "ok": false, "error": crate::i18n_err::key("error.lanHandshakeReplay") }),
+            )
+            .await;
+            return;
+        }
+
         let kp_b = match EphemeralKeypair::generate() {
             Ok(k) => k,
             Err(e) => {
