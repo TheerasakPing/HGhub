@@ -8,7 +8,7 @@ run-name: "CI · ${{ github.event_name == 'pull_request' && format('PR #{0}', gi
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, integration/upstream-i18n]
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:
@@ -93,6 +93,10 @@ jobs:
         run: node scripts/check-version-sync.mjs
       - name: i18n dictionaries
         run: node scripts/check-i18n.mjs
+      - name: Semantic language pack parity
+        run: pnpm check:i18n-semantic
+      - name: Quick language bar integration
+        run: pnpm test:quick-language-bar
       - name: Documentation links
         run: node scripts/check-doc-links.mjs
       - name: Source plugin SDK declarations
