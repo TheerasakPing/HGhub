@@ -32,7 +32,7 @@ jobs:
           git remote add upstream https://github.com/zxsos/HGhubX.git
           git fetch --no-tags upstream main
           git fetch --no-tags origin refs/heads/upstream-sync:refs/remotes/origin/upstream-sync
-          git fetch --no-tags origin refs/heads/integration/upstream-i18n:refs/remotes/origin/integration/upstream-i18n
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 
       - name: Fast-forward the upstream mirror
         id: mirror
@@ -59,14 +59,14 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
           echo "Updated upstream-sync: $current_sha -> $upstream_sha"
 
-      - name: Open or reuse upstream integration PR
+      - name: Open or reuse upstream sync PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPSTREAM_SHA: ${{ steps.mirror.outputs.upstream_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          base_sha="$(git rev-parse refs/remotes/origin/integration/upstream-i18n)"
+          base_sha="$(git rev-parse refs/remotes/origin/main)"
           pending="$(git rev-list --count "$base_sha..$UPSTREAM_SHA")"
 
           if [[ "$pending" -eq 0 ]]; then
@@ -78,7 +78,7 @@ jobs:
             --repo TheerasakPing/HGhub \
             --state open \
             --head TheerasakPing:upstream-sync \
-            --base integration/upstream-i18n \
+            --base main \
             --json number \
             --jq 'length')"
 
