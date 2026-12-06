@@ -8,7 +8,7 @@ use super::super::runtime::invoke_source;
 use super::super::store::{
     code_sha256_hex, CatalogSourceRecord, InstalledSourceSummary, SourceStore,
 };
-use super::super::verify::verify_package;
+use super::super::verify::verify_package_with_trusted_keys;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -704,7 +704,14 @@ pub(crate) async fn import_source_package_local(
         }
     }
 
-    let sig_info = verify_package(&pkg, store.allow_untrusted())?;
+    // LAN imports must honor the user's independently pinned publisher keys just like
+    // Source Center imports; never fall back to the test-only empty-key verifier.
+    let trusted_keys = store.trusted_publisher_keys();
+    let sig_info = verify_package_with_trusted_keys(
+        &pkg,
+        store.allow_untrusted(),
+        &trusted_keys,
+    )?;
     invoke_source(store.clone(), Arc::clone(&pkg), "init", json!({}), Some(6)).await?;
     let prev_active = store.snapshot().active_source_id;
     let summary = store.install(pkg, sig_info, activate_if_none)?;
