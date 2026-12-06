@@ -85,6 +85,6 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - Imported the four upstream v2 packs unchanged into `i18n/packs/`.
 - Added `src/shared/i18n/semanticCatalog.ts`: resolves existing source-text calls to upstream semantic keys using the canonical `zh-CN` catalog, then returns the active locale's semantic message.
 - Updated the existing i18n runtime to prefer semantic messages while retaining legacy dictionaries as a fallback for strings not yet represented in the upstream catalog.
-- Added `scripts/check-i18n-semantic-packs.mjs` and npm scripts `check:i18n-semantic` / `test:i18n-semantic` to verify schema, exact key parity, non-empty values, and placeholder parity across all four packs.
+- Added `scripts/check-i18n-semantic-packs.mjs` and npm script `check:i18n-semantic` to verify schema, exact key parity, non-empty values, and placeholder parity across all four packs.
 - The upstream base catalog contains 30 duplicated source-text groups. The bridge resolves a duplicate only when all candidate semantic keys have the same translation in the active locale; context-sensitive duplicates fall back to the legacy dictionary rather than silently choosing the first key. Current locale-level divergent duplicate counts: zh-CN 0, zh-TW 2, en 12, th 7. Explicit call-site key migration remains necessary for those groups.
 - Validation in this change was static against the imported JSON contents. The Node checker, TypeScript build, browser regression tests, and native Tauri tests have not yet been executed in a local runtime.
