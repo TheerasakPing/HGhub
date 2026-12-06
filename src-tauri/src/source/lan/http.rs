@@ -644,6 +644,16 @@ async fn handle_v2_connect_request(
             .await;
             return;
         };
+        if peer_rec.peer_device_id != req.from_device_id {
+            let _ = runtime.record_ip_attempt(peer_v4);
+            write_json(
+                stream,
+                "401 Unauthorized",
+                &json!({ "ok": false, "error": crate::i18n_err::key("error.lanPeerIdentityMismatch"), "code": "unpaired" }),
+            )
+            .await;
+            return;
+        }
 
         let expected_a = compute_pair_proof_a(
             &peer_rec.pair_key,
