@@ -192,7 +192,8 @@ The following compatibility work has been committed on the dedicated Fork branch
 - Added replay rejection for QR/PIN pairing requests and extended replay retention to the full pairing-window lifetime.
 - Bound paired handshakes to the stored peer device ID and validate an expected discovered device ID on connect.
 - Unpairing now closes active sessions associated with that pair ID.
-- Peer-store migration, corrupt-file preservation, key redaction, and Unix permission hardening remain part of the same branch.
+- Peer-store migration, corrupt-file preservation, key redaction, and Unix permission hardening remain part of the same branch. Existing peer data is not loaded if Unix permissions cannot be changed to `0600`; persistence is disabled rather than risking secret exposure or overwriting an unreadable store.
+- Both the v2 unpair command and the legacy `tv_peer_remove` command close active sessions for the removed peer.
 
 **Verification status:** static source checks only. No Cargo check/test, TypeScript build, platform build, migration execution, or real-device LAN E2E has been run. This branch is not production-ready until those gates pass.
 
