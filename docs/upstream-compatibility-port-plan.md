@@ -183,7 +183,7 @@ Retain all 12 legacy command names until the replacement UI and existing TV-clie
 The following compatibility work has been committed on the dedicated Fork branch:
 
 - Added `source/lan/{crypto,discovery,http,sync,legacy,mod}.rs` as an additive LAN v2 subsystem.
-- Kept the existing `source/lan_push.rs` module in the tree and preserved its legacy Tauri invoke contract by registering the extracted v1 compatibility commands from `source/lan/legacy.rs`.
+- Kept the original `source/lan_push.rs` file as an inactive historical reference (not compiled) and preserved its legacy Tauri invoke contract through the extracted v1 compatibility commands in `source/lan/legacy.rs`.
 - Added Fork-compatible `SourceStore::catalog_records`, `get_package_raw`, and `code_sha256_hex` adapters without replacing the Fork's Trusted Publisher registry.
 - LAN package import now uses `verify_package_with_trusted_keys` and the persisted user-pinned publisher keys; it does not use the test-only empty-key verifier.
 - Added native LAN dependencies (`socket2`, Unix `libc`, Windows `windows-sys`) to the manifest and lockfile.
