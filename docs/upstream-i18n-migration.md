@@ -1,0 +1,80 @@
+# Upstream i18n adoption plan
+
+## Decision
+
+Use `zxsos/HGhubX` `main` as the source of truth for the language-pack system. Do not maintain a parallel locale engine in this fork.
+
+Upstream snapshot reviewed for this migration:
+- Repository: `zxsos/HGhubX`
+- Branch: `main`
+- Commit: `e450d9ec3da45cc3566dfebe795e81f7aee39eaa`
+
+Fork preservation point:
+- Repository: `TheerasakPing/HGhub`
+- Branch: `feat/source-center-trust`
+- Integration work branch: `integration/upstream-i18n`
+
+## Important compatibility finding
+
+This is an architectural migration, not a safe file copy.
+
+The fork currently uses a legacy source-text-keyed translator:
+- `tr("简体中文原文")`
+- built-in locales `zh-CN`, `zh-TW`, `en`, and `th`
+- static locale dictionaries under `src/shared/i18n/locales/`
+- language selection embedded in `src/features/settings/Settings.tsx`
+
+Upstream now uses semantic message keys and a managed language-pack system:
+- canonical semantic keys in `i18n/packs/zh-CN.json`
+- built-in `zh-CN`, `zh-TW`, and `en` packs
+- community packs downloaded, validated, installed, removed, and selected through Tauri commands
+- signed registry verification, SHA-256 verification, fallback dictionaries, progress events, and stale-switch protection
+- dedicated language settings and optional quick language bar
+
+The upstream `src/shared/i18n/index.ts` depends on new API types and Tauri commands. Copying it alone would break compilation and would leave the UI unable to install or manage packs.
+
+## Required migration sequence
+
+1. **Semantic catalog foundation**
+   - Import upstream `i18n/packs/zh-CN.json`, `zh-TW.json`, and `en.json` unchanged.
+   - Import upstream `src/shared/i18n/packs.ts`, `index.ts`, and `backendKeys.ts`.
+   - Migrate every legacy `tr("source text")` call to a typed semantic key.
+   - Preserve the fork's Thai translation by mapping it to the new semantic keys; do not silently drop Thai or make it dependent on network access.
+
+2. **Native language-pack service**
+   - Port upstream `src-tauri/src/i18n_packs/` and `i18n_err.rs`.
+   - Wire commands and progress events into the fork's existing Tauri builder without replacing fork-only commands.
+   - Review dependency and lockfile changes before applying them.
+   - Keep downloads HTTPS-only, bounded, signature-verified, digest-verified, and stored under the app's data directory.
+
+3. **Settings and user experience**
+   - Port the dedicated upstream language settings and quick-language UI.
+   - Integrate them into the fork's Settings layout rather than replacing the entire Settings page.
+   - Keep Thai available as a built-in/offline locale until its semantic-key coverage is complete; then decide whether to retain it as a bundled locale or publish it as a signed official pack.
+   - Preserve saved locale behavior and provide safe fallback if a selected community pack is missing.
+
+4. **Tooling and release gates**
+   - Port the upstream pack validation, registry generation, preview, and CI workflows.
+   - Add a Thai migration/coverage gate and placeholder parity checks.
+   - Test desktop, Android first-run agreement, mobile Settings, offline startup, corrupted pack, failed download, signature mismatch, and locale switching races.
+   - Run frontend tests, Rust tests, typecheck, and platform builds before declaring completion.
+
+## Non-negotiable preservation rules
+
+- Do not overwrite `feat/source-center-trust`.
+- Do not remove Source Center, Trusted Publisher, publisher signature pinning, account/session protections, or Keychain integration.
+- Do not replace the whole Settings component with upstream's version; integrate the language section into the fork's existing layout.
+- Do not use mock registry data in production code.
+- Do not claim the migration is complete until all legacy translation call sites are migrated and native + UI tests pass.
+
+## Current status
+
+- [x] Reviewed upstream i18n architecture and current fork implementation.
+- [x] Created isolated integration branch from `feat/source-center-trust`.
+- [ ] Import canonical upstream packs and semantic catalog.
+- [ ] Migrate legacy translation call sites and Thai dictionary.
+- [ ] Port native pack manager and signed registry verification.
+- [ ] Integrate upstream language settings and quick language bar.
+- [ ] Port CI/tooling and complete test gates.
+
+The migration branch is intentionally isolated. The feature branch remains the recovery point.
