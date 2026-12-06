@@ -1500,7 +1500,7 @@ impl LanRuntime {
         self: &Arc<Self>,
         ip: String,
         port: u16,
-        _device_id: Option<String>,
+        device_id: Option<String>,
         pair_id: Option<String>,
         code: Option<String>,
         token: Option<String>,
@@ -1614,6 +1614,13 @@ impl LanRuntime {
             .cloned()
             .and_then(|v| serde_json::from_value(v).ok())
             .ok_or_else(|| crate::i18n_err::key("error.lanHandshakeResponseInvalid"))?;
+        if device_id
+            .as_deref()
+            .filter(|expected| !expected.trim().is_empty())
+            .is_some_and(|expected| expected != peer_ident.device_id)
+        {
+            return Err(crate::i18n_err::key("error.lanPeerIdentityMismatch"));
+        }
         if let Some(ref paired) = paired_rec {
             if peer_ident.device_id != paired.peer_device_id {
                 return Err(crate::i18n_err::key("error.lanPeerIdentityMismatch"));
