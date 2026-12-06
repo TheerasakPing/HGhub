@@ -446,7 +446,7 @@ impl SessionCipher {
     }
 }
 
-/// Replay guard for paired-peer handshake nonces within the ±60s timestamp window.
+/// Replay guard for paired handshakes (±60s clock skew) and 10-minute QR/PIN pairing windows.
 pub(crate) struct ReplayCache {
     seen: HashMap<String, Instant>,
 }
