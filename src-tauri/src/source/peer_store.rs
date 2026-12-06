@@ -301,6 +301,16 @@ impl PeerStore {
         match fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<PeersFile>(&bytes) {
                 Ok(parsed) => {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        if fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).is_err() {
+                            // Do not load secrets from a peer database whose permissions could
+                            // not be hardened, and do not allow later writes to replace it.
+                            guard.path = None;
+                            return;
+                        }
+                    }
                     if !parsed.device_id.trim().is_empty() {
                         guard.device_id = parsed.device_id;
                     }
@@ -310,11 +320,6 @@ impl PeerStore {
                         .filter(|n| !n.is_empty());
                     guard.allow_background_sync = parsed.allow_background_sync;
                     guard.peers = parsed.peers.into_iter().take(MAX_PEERS).collect();
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-                    }
                     return;
                 }
                 Err(_) => {
