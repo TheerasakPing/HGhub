@@ -60,7 +60,6 @@ jobs:
           echo "Updated upstream-sync: $current_sha -> $upstream_sha"
 
       - name: Open or reuse upstream integration PR
-        if: steps.mirror.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPSTREAM_SHA: ${{ steps.mirror.outputs.upstream_sha }}
