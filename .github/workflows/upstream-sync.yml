@@ -1,0 +1,103 @@
+name: Upstream Sync
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Mirror upstream and open fork PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch upstream and fork branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/zxsos/HGhubX.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin refs/heads/upstream-sync:refs/remotes/origin/upstream-sync
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+
+      - name: Fast-forward the upstream mirror
+        id: mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          current_sha="$(git rev-parse refs/remotes/origin/upstream-sync)"
+          upstream_sha="$(git rev-parse refs/remotes/upstream/main)"
+          echo "current_sha=$current_sha" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+
+          if [[ "$current_sha" == "$upstream_sha" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "upstream-sync is already current at $upstream_sha"
+            exit 0
+          fi
+
+          if ! git merge-base --is-ancestor "$current_sha" "$upstream_sha"; then
+            echo "::error::Refusing non-fast-forward update. The upstream mirror has diverged; manual review is required."
+            exit 1
+          fi
+
+          git push origin "$upstream_sha:refs/heads/upstream-sync"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "Updated upstream-sync: $current_sha -> $upstream_sha"
+
+      - name: Open or reuse upstream sync PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_SHA: ${{ steps.mirror.outputs.upstream_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_sha="$(git rev-parse refs/remotes/origin/main)"
+          pending="$(git rev-list --count "$base_sha..$UPSTREAM_SHA")"
+
+          if [[ "$pending" -eq 0 ]]; then
+            echo "No upstream commits need integrating."
+            exit 0
+          fi
+
+          existing="$(gh pr list \
+            --repo TheerasakPing/HGhub \
+            --state open \
+            --head TheerasakPing:upstream-sync \
+            --base main \
+            --json number \
+            --jq 'length')"
+
+          if [[ "$existing" -gt 0 ]]; then
+            echo "An upstream sync PR is already open; its head branch has been advanced."
+            exit 0
+          fi
+
+          gh pr create \
+            --repo TheerasakPing/HGhub \
+            --head TheerasakPing:upstream-sync \
+            --base main \
+            --title "chore: sync upstream main" \
+            --body "## Automated upstream sync
+
+          - Source: zxsos/HGhubX:main
+          - Upstream commit: $UPSTREAM_SHA
+          - Target: main
+
+          This PR is intentionally not auto-merged. Review changed files, resolve conflicts surgically, and run the required regression checks before merging.
+
+          Fork-owned Source Center, Trusted Publisher, Ed25519 pinning, account/session protections, and Keychain work must be preserved."
