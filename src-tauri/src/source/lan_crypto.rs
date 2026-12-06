@@ -543,6 +543,59 @@ mod tests {
     }
 
     #[test]
+    fn handshake_proofs_bind_all_transcript_fields() {
+        let pair_key = random_b64url(32).unwrap();
+        let proof_a = compute_pair_proof_a(&pair_key, "req-1", 1700000000, "nonce-a", "pub-a");
+        assert!(constant_time_str_eq(
+            &proof_a,
+            &compute_pair_proof_a(&pair_key, "req-1", 1700000000, "nonce-a", "pub-a")
+        ));
+        assert!(!constant_time_str_eq(
+            &proof_a,
+            &compute_pair_proof_a(&pair_key, "req-2", 1700000000, "nonce-a", "pub-a")
+        ));
+        assert!(!constant_time_str_eq(
+            &proof_a,
+            &compute_pair_proof_a(&pair_key, "req-1", 1700000001, "nonce-a", "pub-a")
+        ));
+        assert!(!constant_time_str_eq(
+            &proof_a,
+            &compute_pair_proof_a(&pair_key, "req-1", 1700000000, "nonce-b", "pub-a")
+        ));
+
+        let proof_b = compute_pair_proof_b(
+            &pair_key, "req-1", 1700000000, "nonce-a", "nonce-b", "pub-a", "pub-b"
+        );
+        assert!(constant_time_str_eq(
+            &proof_b,
+            &compute_pair_proof_b(
+                &pair_key, "req-1", 1700000000, "nonce-a", "nonce-b", "pub-a", "pub-b"
+            )
+        ));
+        assert!(!constant_time_str_eq(
+            &proof_b,
+            &compute_pair_proof_b(
+                &pair_key, "req-1", 1700000000, "nonce-a", "nonce-b", "pub-a", "pub-other"
+            )
+        ));
+
+        let session_key = [9u8; 32];
+        let accept = compute_accept_proof(&session_key, "req-1", "session-1", Some("pair-1"));
+        assert!(constant_time_str_eq(
+            &accept,
+            &compute_accept_proof(&session_key, "req-1", "session-1", Some("pair-1"))
+        ));
+        assert!(!constant_time_str_eq(
+            &accept,
+            &compute_accept_proof(&session_key, "req-1", "session-2", Some("pair-1"))
+        ));
+        assert!(!constant_time_str_eq(
+            &accept,
+            &compute_accept_proof(&session_key, "req-1", "session-1", Some("pair-2"))
+        ));
+    }
+
+    #[test]
     fn sequence_counter_never_wraps_or_reuses_a_nonce() {
         let key = [7u8; 32];
         let cipher = SessionCipher::new_initiator(&key).unwrap();
