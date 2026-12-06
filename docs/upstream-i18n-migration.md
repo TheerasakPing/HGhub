@@ -78,3 +78,13 @@ The upstream `src/shared/i18n/index.ts` depends on new API types and Tauri comma
 - [ ] Port CI/tooling and complete test gates.
 
 The migration branch is intentionally isolated. The feature branch remains the recovery point.
+
+
+## Compatibility bridge implementation
+
+- Imported the four upstream v2 packs unchanged into `i18n/packs/`.
+- Added `src/shared/i18n/semanticCatalog.ts`: resolves existing source-text calls to upstream semantic keys using the canonical `zh-CN` catalog, then returns the active locale's semantic message.
+- Updated the existing i18n runtime to prefer semantic messages while retaining legacy dictionaries as a fallback for strings not yet represented in the upstream catalog.
+- Added `scripts/check-i18n-semantic-packs.mjs` and npm scripts `check:i18n-semantic` / `test:i18n-semantic` to verify schema, exact key parity, non-empty values, and placeholder parity across all four packs.
+- The upstream base catalog contains 30 duplicated source-text groups. The bridge follows upstream's documented first-match behavior; these groups remain an explicit review item for contextual translation differences.
+- Validation in this change was static against the imported JSON contents. The Node checker, TypeScript build, browser regression tests, and native Tauri tests have not yet been executed in a local runtime.
