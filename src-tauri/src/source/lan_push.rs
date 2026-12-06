@@ -800,9 +800,6 @@ async fn handle_client(mut stream: TcpStream, peer_addr: SocketAddr, ctx: Client
                 last_port: 0,
                 paired_at: now,
                 last_synced_at: now,
-                protocol_version: 1,
-                peer_kind: "phone".into(),
-                peer_edition: "standard".into(),
             }) {
                 let resp = serde_json::json!({ "ok": false, "error": err }).to_string();
                 write_response(&mut stream, "500 Internal Server Error", "application/json; charset=utf-8", resp.as_bytes()).await;
@@ -1545,9 +1542,6 @@ async fn perform_pair(
             last_port: port,
             paired_at: now,
             last_synced_at: now,
-            protocol_version: 1,
-            peer_kind: "tv".into(),
-            peer_edition: "tv".into(),
         });
     }
 
