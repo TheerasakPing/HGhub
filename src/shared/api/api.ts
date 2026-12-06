@@ -81,6 +81,7 @@ const READ_ONLY = new Set([
   "api_posts", "api_post", "api_post_comments", "api_video", "api_play", "api_comments",
   "api_topics", "api_topic", "api_tags", "api_hot_tags", "api_tag_videos", "api_search_hot",
   "api_post_playback", "api_post_categories", "api_post_category", "api_post_tag", "api_related", "api_following", "api_user", "api_user_stats", "api_user_videos", "api_popular_authors",
+  "lan_get_config", "lan_discover_refresh", "lan_list_peers", "lan_fetch_peer_catalog",
 ]);
 /** 给自动选线用的观察点。api.ts 不反向依赖 autoLine，避免循环 import。 */
 export type NetObserver = (r: { ok: boolean; cmd: string; msg?: string; networkish?: boolean }) => void;
@@ -379,7 +380,7 @@ export const api = {
 
   /* LAN Interconnect v2 — encrypted peer sessions. Existing v1 TV methods above remain unchanged. */
   lanSessionStart: (args: { deviceName?: string | null; deviceKind: "phone" | "desktop" | "tv"; edition: string; appVersion: string; discoverable: boolean; allowBackground?: boolean }) =>
-    call<LanSessionInfo>("lan_session_start", args),
+    call<LanSessionInfo>("lan_session_start", { ...args }),
   lanSessionStop: (keepBackground?: boolean) =>
     call<void>("lan_session_stop", { keepBackground: keepBackground ?? null }),
   lanSessionUpdateConfig: (deviceName?: string | null, allowBackground?: boolean | null) =>
@@ -387,7 +388,7 @@ export const api = {
   lanGetConfig: () => call<LanDeviceConfig>("lan_get_config"),
   lanDiscoverRefresh: () => call<LanDiscoveredPeer[]>("lan_discover_refresh"),
   lanConnect: (args: { ip: string; port: number; deviceId?: string | null; pairId?: string | null; code?: string | null; token?: string | null; wantRemember: boolean }) =>
-    call<LanConnectResult>("lan_connect", args),
+    call<LanConnectResult>("lan_connect", { ...args }),
   lanConnectCancel: (reqId: string) => call<void>("lan_connect_cancel", { reqId }),
   lanRespondRequest: (reqId: string, accept: boolean, remember: boolean) =>
     call<void>("lan_respond_request", { reqId, accept, remember }),
