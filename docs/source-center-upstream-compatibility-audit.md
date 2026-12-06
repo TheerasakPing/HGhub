@@ -129,3 +129,44 @@ Decision:
 **Production readiness: NOT ASSERTED.**
 
 The next required engineering task is a function/symbol-level review of upstream `source/manifest.rs`, `source/runtime.rs`, and `source/store.rs`, followed by a minimal testable integration branch. No destructive Git operation is authorized by this audit.
+
+
+## Follow-up symbol-level review (2026-12-06)
+
+A public-symbol/function inventory was compared for `manifest.rs`, `runtime.rs`, and `store.rs`. This confirms that the upstream delta is not merely refactoring:
+
+### Upstream manifest additions
+
+- Declarative account-form schema: `AuthFieldType`, `SourceAuthField`, `SourceAuthFormConfig`, `SourceAccountFeatures`, and `SourceAccountConfig`.
+- Validation helpers for reserved/valid auth field names, safe UI text, autocomplete values, and account configuration.
+- `CachedCodeSha256` / `code_sha256()` to cache package code digests.
+
+**Port implication:** account forms must be reviewed together with `src-tauri/src/account_api.rs`, frontend account/login UI, and source capability checks. Do not port the manifest schema alone; otherwise the UI and native account behavior can disagree about which fields/actions are permitted.
+
+### Upstream runtime additions
+
+- Bounded HTML document cache (`MAX_CACHED_HTML_DOCS`, `MAX_CACHED_HTML_TOTAL_BYTES`).
+- Bounded bytecode cache (`BYTECODE_CACHE_MAX_ITEMS`, `BYTECODE_CACHE_MAX_BYTES`) and package-keyed compilation helpers.
+- QuickJS concurrency limit (`QUICKJS_MAX_CONCURRENT`).
+- More structured HTTP response handling and raw-binary response decoding.
+- Source invocation fallback method support (`invoke_source_with_fallback` / `__CALL_FALLBACK_METHOD__`).
+
+**Port implication:** these are potential performance, compatibility, and correctness improvements. Port with targeted tests for cache invalidation by package code hash, memory bounds, concurrency saturation/timeouts, binary payload integrity, redirect/origin policy, and fallback-method behavior. Preserve the fork's existing host capability and origin restrictions.
+
+### Upstream store additions
+
+- Lazy package/KV loading from disk using `Arc<SourcePackage>`.
+- Debounced KV persistence (`KV_FLUSH_DEBOUNCE`) and explicit `flush_kv()`.
+- Catalog records with code SHA-256 and demo-source identification.
+- A test covering hydration of missing account config from the on-disk package.
+
+**Port implication:** this can reduce memory/startup costs and support account-config migration, but it changes ownership and persistence behavior. Validate upgrade compatibility, crash/restart durability, flush-on-shutdown, rollback, remove, and package-cache invalidation before adoption. Reconcile the upstream account-config hydration test with the fork's publisher-trust registry so neither registry is accidentally overwritten during migration.
+
+### Revised priority
+
+1. **P0 — schema/account compatibility:** port declarative account schema and validation as a coherent vertical slice, retaining Keychain-backed credentials and origin-bound session checks.
+2. **P1 — runtime correctness:** port binary response decoding and fallback invocation first; then bounded caches/concurrency with stress and invalidation tests.
+3. **P1 — store durability:** port lazy loading and debounced KV writes only after explicit flush/restart/rollback tests.
+4. **P2 — performance:** benchmark cache and concurrency changes against the current fork before accepting them.
+
+The review remains static: no Rust build, test suite, or live Keychain/native command execution was available through this GitHub-only audit. The gate therefore remains **PARTIAL / NOT MERGE-READY**.
