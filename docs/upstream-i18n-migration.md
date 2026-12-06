@@ -105,3 +105,10 @@ The migration branch is intentionally isolated. The feature branch remains the r
 - The UI now supports bundled language switching, registry refresh, community pack download/progress, switching installed packs, updates, and removal. These flows have not yet been exercised in a running app.
 - QuickLanguageBar has not yet been ported or integrated; it is a separate optional surface after the Settings runtime is validated.
 - TypeScript/Vite build, semantic-pack checker execution, Rust compilation/tests, and UI/native runtime regression tests remain pending because this work session used GitHub source operations only.
+
+
+## Semantic bridge checker hardening
+
+- Extended `check:i18n-semantic` to report duplicate source-text groups per locale using the same safety rule as the runtime bridge: a duplicate group is resolvable only when every candidate key has the same localized value.
+- Context-ambiguous groups are explicitly reported as requiring the retained legacy dictionary fallback; the checker no longer incorrectly describes the bridge as using upstream first-match mapping.
+- The checker change is committed but has not been executed in a local Node runtime in this session.
