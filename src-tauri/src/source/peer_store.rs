@@ -620,6 +620,12 @@ mod tests {
         assert_eq!(peer.protocol_version, 1);
         assert_eq!(peer.peer_kind, "tv");
         assert_eq!(peer.peer_edition, "tv");
+        assert_eq!(peer.peer_device_id, "tv-device-9");
+        assert_eq!(peer.name, "客厅电视");
+        assert_eq!(peer.last_ip, "192.168.1.50");
+        assert_eq!(peer.last_port, 17656);
+        assert_eq!(peer.paired_at, 1700000000);
+        assert_eq!(peer.last_synced_at, 1700000100);
         assert!(store
             .verify_pair("pair-abc", "SUPER_SECRET_KEY_VALUE_DO_NOT_LEAK")
             .is_some());
