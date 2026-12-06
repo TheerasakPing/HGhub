@@ -1614,6 +1614,11 @@ impl LanRuntime {
             .cloned()
             .and_then(|v| serde_json::from_value(v).ok())
             .ok_or_else(|| crate::i18n_err::key("error.lanHandshakeResponseInvalid"))?;
+        if let Some(ref paired) = paired_rec {
+            if peer_ident.device_id != paired.peer_device_id {
+                return Err(crate::i18n_err::key("error.lanPeerIdentityMismatch"));
+            }
+        }
 
         let shared = kp_a.agree(ecdh_pub_b)?;
         let derived = derive_handshake_keys(&shared, &nonce_a, nonce_b)?;
@@ -2583,8 +2588,19 @@ pub fn lan_list_peers() -> Result<Vec<LanPairedPeerSummary>, String> {
 }
 
 #[tauri::command]
-pub fn lan_unpair_peer(pair_id: String) -> Result<(), String> {
+pub async fn lan_unpair_peer(pair_id: String) -> Result<(), String> {
     let rt = global_runtime();
+    let active_sessions: Vec<String> = rt
+        .sessions
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .filter(|session| session.pair_id.as_deref() == Some(pair_id.as_str()))
+        .map(|session| session.session_id.clone())
+        .collect();
+    for session_id in active_sessions {
+        let _ = rt.disconnect_internal(&session_id).await;
+    }
     let _ = rt.peer_store.remove(&pair_id)?;
     rt.emit_peers_changed();
     Ok(())
