@@ -25,7 +25,7 @@ export function isMessageKey(value: string): value is MessageKey {
 }
 
 /** 只标记、不翻译：用于模块级常量或底层抛错。使用处必须再用 `tr()`/`trDynamic()` 显示，语言切换后才会更新。 */
-export const N_ = <K extends MessageKey>(key: K): K => key;
+export const N_ = <T extends string>(key: T): T => key;
 
 /** Lazily map a known Simplified Chinese runtime string (e.g. Rust error text) to its semantic MessageKey. */
 export function findKeyByBaseText(text: string): MessageKey | null {
@@ -179,10 +179,19 @@ export async function loadBuiltinDictionary(locale: BuiltinLocale): Promise<Dict
   if (pending) return pending;
   const loader = BUILTIN_PACK_LOADERS[locale];
   if (!loader) return null;
-  const task = loader()
-    .then((mod) => {
+  const legacyLoaders: Partial<Record<BuiltinLocale, () => Promise<{ default: Record<string, string> }>>> = {
+    "zh-TW": () => import("./locales/zh-TW"),
+    en: () => import("./locales/en"),
+    th: () => import("./locales/th"),
+  };
+  const task = Promise.all([
+    loader(),
+    legacyLoaders[locale]?.().catch(() => null) ?? Promise.resolve(null),
+  ])
+    .then(([mod, legacy]) => {
       const raw = mod?.messages ?? mod?.default?.messages;
-      const dict = toNullProtoDict(raw);
+      const merged = { ...(legacy?.default ?? {}), ...(raw ?? {}) };
+      const dict = toNullProtoDict(merged);
       if (!dict) throw new Error(N_("i18n.loadFailed"));
       builtinDictCache.set(locale, dict);
       return dict;
