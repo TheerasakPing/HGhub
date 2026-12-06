@@ -25,14 +25,14 @@ for (const symbol of [
 for (const icon of ["ICheck", "IChevronUp", "IClose", "IGlobe", "IRefresh"]) {
   assert.match(component, new RegExp("\\b" + icon + "\\b"), `QuickLanguageBar missing icon ${icon}`);
 }
-assert.match(component, /if \(!open\) return;[\\s\\S]*refreshLocaleRegistry\(false\)/, "Registry must be fetched lazily when the popover opens");
+assert.match(component, /if \(!open\) return;[\s\S]*refreshLocaleRegistry\(false\)/, "Registry must be fetched lazily when the popover opens");
 assert.match(component, /readLocaleBarDismissed|writeLocaleBarDismissed/, "Dismissal persistence must be wired");
 assert.match(storage, /localeBarDismissed:\s*"hghubx_locale_bar_dismissed_v1"/, "Stable dismissal storage key missing");
 assert.match(storage, /export function readLocaleBarDismissed/, "Dismissal read helper missing");
 assert.match(storage, /export function writeLocaleBarDismissed/, "Dismissal write helper missing");
 assert.match(shell, /<QuickLanguageBar surface="launch" suppressed=\{settingsOpen/, "QuickLanguageBar must be mounted in the pre-source shell and suppressed behind Settings");
 assert.ok(styles.includes(".qlb-root"), "Quick language bar styles missing");
-const keys = [...new Set([...component.matchAll(/\\btr\\("([^"]+)"/g)].map((match) => match[1]))];
+const keys = [...new Set([...component.matchAll(/\btr\\("([^"]+)"/g)].map((match) => match[1]))];
 const missing = keys.filter((key) => !(key in thai.messages));
 assert.deepEqual(missing, [], "Thai semantic pack is missing QuickLanguageBar translations");
 console.log(`QuickLanguageBar integration: PASS — ${keys.length} literal Thai translation keys, lazy registry loading, persisted dismissal, and pre-source shell mount.`);
