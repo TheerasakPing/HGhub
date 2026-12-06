@@ -658,4 +658,41 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn corrupt_peer_file_is_backed_up_instead_of_silently_overwritten() {
+        let dir = std::env::temp_dir().join(format!(
+            "hghubx-peer-store-corrupt-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let corrupt = "{ this is not valid JSON";
+        let path = dir.join("lan_peers.json");
+        fs::write(&path, corrupt).unwrap();
+
+        let store = PeerStore::new();
+        store.bind(&dir);
+
+        let backup = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find(|candidate| {
+                candidate
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("lan_peers.json.corrupt-"))
+            })
+            .expect("corrupt peer file should be preserved as a backup");
+        assert_eq!(fs::read_to_string(backup).unwrap(), corrupt);
+
+        let fresh: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).expect("fresh peer store is valid JSON");
+        assert!(fresh["peers"].is_array());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
