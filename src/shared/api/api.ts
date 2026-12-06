@@ -126,6 +126,62 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 
 /* ── 接口 ───────────────────────────────────────────────── */
 
+export type LanDeviceConfig = {
+  deviceId: string;
+  deviceName: string;
+  allowBackground: boolean;
+};
+export type LanPairedPeerSummary = {
+  pairId: string;
+  peerDeviceId: string;
+  name: string;
+  lastIp: string;
+  lastPort: number;
+  pairedAt: number;
+  lastSyncedAt: number;
+  protocolVersion: number;
+  peerKind: string;
+  peerEdition: string;
+};
+export type LanDiscoveredPeer = {
+  deviceId: string; name: string; kind: string; edition: string; appVersion: string;
+  ip: string; port: number; protocolVersion: number; paired: boolean; pairId?: string;
+  lastSeenAt: number; online: boolean; caps: string[];
+};
+export type LanSessionInfo = {
+  deviceId: string; deviceName: string; deviceKind: string; edition: string;
+  discoverable: boolean; allowBackground: boolean; ip: string; ips: string[]; port: number;
+  qrUrl?: string; pairCode?: string; expiresInSec?: number; localNetworkError?: string;
+};
+export type LanConnectResult = {
+  status: string; sessionId?: string; peer?: LanDiscoveredPeer; pairId?: string; sas?: string;
+};
+export type LanCatalogItem = {
+  id: string; name: string; version: string; codeSha256: string;
+  active: boolean; isDemo: boolean; statusWithPeer: string;
+};
+export type LanPeerCatalog = {
+  peerDeviceId: string; peerName: string; peerKind: string; peerEdition: string;
+  localSources: LanCatalogItem[]; peerSources: LanCatalogItem[];
+};
+export type LanSourceTransferReport = {
+  ok: boolean; imported: InstalledSourceSummary[]; skipped: string[];
+  failed: { id: string; error: string }[];
+};
+export type LanSyncPayload = {
+  libraries?: Record<string, {
+    favoritesKnown: boolean; favs: number[]; postFavs: number[];
+    history: { id: number; ep: number; t: number; dur: number; at: number }[];
+  }>;
+  contentPrefs?: { blockedTags: string[]; pinnedTags: string[] };
+  sourceOrg?: Record<string, { group?: string; note?: string; pinned?: boolean }>;
+  playbackPrefs?: { preferHevc?: boolean; autoLine?: boolean; lineBySource?: Record<string, string> };
+};
+export type LanHandoffPayload = {
+  sourceId: string; kind: string; id: number; title?: string; ep?: number; positionSecs?: number;
+};
+export type LanHandoffResult = { ok: boolean; sourceInstalled: boolean };
+
 export type CacheStatsReport = {
   usedBytes: number;
   memoryBytes?: number;
@@ -320,6 +376,34 @@ export const api = {
     call<TvBidirectionalSyncResult>("tv_peer_pair_code", { ip, port, code, phoneName, includeSource, sync: sync ?? null }),
   tvPeerSync: (pairId: string, ipOverride?: string | null, portOverride?: number | null, includeSource = true, sync?: TvSyncData | null) =>
     call<TvBidirectionalSyncResult>("tv_peer_sync", { pairId, ipOverride: ipOverride ?? null, portOverride: portOverride ?? null, includeSource, sync: sync ?? null }),
+
+  /* LAN Interconnect v2 — encrypted peer sessions. Existing v1 TV methods above remain unchanged. */
+  lanSessionStart: (args: { deviceName?: string | null; deviceKind: "phone" | "desktop" | "tv"; edition: string; appVersion: string; discoverable: boolean; allowBackground?: boolean }) =>
+    call<LanSessionInfo>("lan_session_start", args),
+  lanSessionStop: (keepBackground?: boolean) =>
+    call<void>("lan_session_stop", { keepBackground: keepBackground ?? null }),
+  lanSessionUpdateConfig: (deviceName?: string | null, allowBackground?: boolean | null) =>
+    call<LanDeviceConfig>("lan_session_update_config", { deviceName: deviceName ?? null, allowBackground: allowBackground ?? null }),
+  lanGetConfig: () => call<LanDeviceConfig>("lan_get_config"),
+  lanDiscoverRefresh: () => call<LanDiscoveredPeer[]>("lan_discover_refresh"),
+  lanConnect: (args: { ip: string; port: number; deviceId?: string | null; pairId?: string | null; code?: string | null; token?: string | null; wantRemember: boolean }) =>
+    call<LanConnectResult>("lan_connect", args),
+  lanConnectCancel: (reqId: string) => call<void>("lan_connect_cancel", { reqId }),
+  lanRespondRequest: (reqId: string, accept: boolean, remember: boolean) =>
+    call<void>("lan_respond_request", { reqId, accept, remember }),
+  lanDisconnect: (sessionId: string) => call<void>("lan_disconnect", { sessionId }),
+  lanFetchPeerCatalog: (sessionId: string) => call<LanPeerCatalog>("lan_fetch_peer_catalog", { sessionId }),
+  lanPushSources: (sessionId: string, sourceIds: string[], overwriteConflicts = false, activateFirstIfNone = true) =>
+    call<LanSourceTransferReport>("lan_push_sources", { sessionId, sourceIds, overwriteConflicts, activateFirstIfNone }),
+  lanPullSources: (sessionId: string, sourceIds: string[], overwriteConflicts = false) =>
+    call<LanSourceTransferReport>("lan_pull_sources", { sessionId, sourceIds, overwriteConflicts }),
+  lanSyncState: (sessionId: string, payload: LanSyncPayload) =>
+    call<{ ok: boolean; remotePayload: LanSyncPayload }>("lan_sync_state", { sessionId, payload }),
+  lanUpdateLocalSnapshot: (snapshot: LanSyncPayload) => call<void>("lan_update_local_snapshot", { snapshot }),
+  lanSendHandoff: (payload: LanHandoffPayload, target?: { sessionId?: string | null; pairId?: string | null; ip?: string | null; port?: number | null }) =>
+    call<LanHandoffResult>("lan_send_handoff", { sessionId: target?.sessionId ?? null, pairId: target?.pairId ?? null, ip: target?.ip ?? null, port: target?.port ?? null, payload }),
+  lanListPeers: () => call<LanPairedPeerSummary[]>("lan_list_peers"),
+  lanUnpairPeer: (pairId: string) => call<void>("lan_unpair_peer", { pairId }),
 
   /* 更新检查：对比 GitHub Release 的 tag */
   checkUpdate: (opts?: { edition?: "tv"; currentVersion?: string }) =>
