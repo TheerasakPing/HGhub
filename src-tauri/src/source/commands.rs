@@ -16,7 +16,7 @@ use super::subscription::{
     build_maccms_package, parse_subscription, probe_maccms_channels, probe_maccms_site,
     SubscriptionPreview, SubscriptionProbeResult, SubscriptionSiteInput, MAX_SUBSCRIPTION_ITEMS,
 };
-use super::verify::{verify_package, SignatureInfo};
+use super::verify::SignatureInfo;
 use super::store_arc;
 use once_cell::sync::Lazy;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -293,7 +293,7 @@ pub(crate) async fn import_source_raw(
         }
         let pkg = Arc::new(decode_package_input(&raw)?);
         validate_package(&pkg)?;
-        let sig_info = verify_package(&pkg, allow_untrusted)?;
+        let sig_info = super::verify_package_with_trusted_publishers(&pkg, allow_untrusted)?;
         Ok((pkg, sig_info))
     })
     .await
@@ -319,6 +319,27 @@ pub(crate) async fn import_source_raw(
 #[tauri::command]
 pub async fn source_state() -> Result<SourceStateSnapshot, String> {
     Ok(store_arc().snapshot())
+}
+
+#[tauri::command]
+pub fn source_trusted_publishers() -> Vec<super::store::TrustedPublisherRecord> {
+    store_arc().trusted_publishers()
+}
+
+#[tauri::command]
+pub fn source_trusted_publisher_add(
+    publisher_id: String,
+    display_name: String,
+    public_key: String,
+) -> Result<Vec<super::store::TrustedPublisherRecord>, String> {
+    store_arc().add_trusted_publisher(publisher_id, display_name, public_key)
+}
+
+#[tauri::command]
+pub fn source_trusted_publisher_remove(
+    publisher_id: String,
+) -> Result<Vec<super::store::TrustedPublisherRecord>, String> {
+    store_arc().remove_trusted_publisher(&publisher_id)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -478,7 +499,7 @@ async fn import_arc_packages(
         let pkg = unique.into_iter().next().expect("checked non-empty");
         validate_package(&pkg)?;
         let store = store_arc();
-        let sig_info = verify_package(&pkg, store.allow_untrusted())?;
+        let sig_info = super::verify_package_with_trusted_publishers(&pkg, store.allow_untrusted())?;
         invoke_source(store.clone(), Arc::clone(&pkg), "init", json!({}), Some(6)).await?;
         let install_store = store.clone();
         let summary = tokio::task::spawn_blocking(move || -> Result<InstalledSourceSummary, String> {
@@ -525,7 +546,7 @@ async fn import_arc_packages(
             if let Err(error) = validate_package(&pkg) {
                 return (idx, Err(BundleImportFailure { id, name: display, error }));
             }
-            let sig_info = match verify_package(&pkg, allow_untrusted) {
+            let sig_info = match super::verify_package_with_trusted_publishers(&pkg, allow_untrusted) {
                 Ok(s) => s,
                 Err(error) => return (idx, Err(BundleImportFailure { id, name: display, error })),
             };
@@ -721,7 +742,7 @@ async fn resolve_import_raw(
     emit_transfer_progress(app, "import", "installing", 1, 1, None);
     validate_package(&pkg)?;
     let store = store_arc();
-    let sig_info = verify_package(&pkg, store.allow_untrusted())?;
+    let sig_info = super::verify_package_with_trusted_publishers(&pkg, store.allow_untrusted())?;
     invoke_source(store.clone(), Arc::clone(&pkg), "init", json!({}), Some(6)).await?;
     let install_store = store.clone();
     let summary = tokio::task::spawn_blocking(move || -> Result<InstalledSourceSummary, String> {
@@ -817,7 +838,7 @@ pub async fn source_preview_import(
                     return Err(crate::i18n_err::key("error.sourceShareBundleEmpty"));
                 };
                 validate_package(&pkg)?;
-                let sig_info = verify_package(&pkg, allow_untrusted)?;
+                let sig_info = super::verify_package_with_trusted_publishers(&pkg, allow_untrusted)?;
                 let item = build_preview_item(
                     &pkg,
                     sig_info,
@@ -842,7 +863,7 @@ pub async fn source_preview_import(
                     invalid.push(BundleImportFailure { id, name: display, error });
                     continue;
                 }
-                let sig_info = match verify_package(&pkg, allow_untrusted) {
+                let sig_info = match super::verify_package_with_trusted_publishers(&pkg, allow_untrusted) {
                     Ok(s) => s,
                     Err(error) => {
                         invalid.push(BundleImportFailure { id, name: display, error });
@@ -1056,7 +1077,7 @@ pub async fn source_import_subscription(
                         continue;
                     }
                 };
-                let sig_info = match verify_package(&pkg, allow_untrusted) {
+                let sig_info = match super::verify_package_with_trusted_publishers(&pkg, allow_untrusted) {
                     Ok(s) => s,
                     Err(error) => {
                         failed.push(SubscriptionImportFailure {
@@ -1296,7 +1317,7 @@ pub async fn source_check_update(id: String) -> Result<SourceUpdateOutcome, Stri
                         return Err(crate::i18n_err::key("error.sourceUpdateIdMismatch"));
                     }
                     validate_package(&candidate)?;
-                    let sig_info = verify_package(&candidate, allow_untrusted)?;
+                    let sig_info = super::verify_package_with_trusted_publishers(&candidate, allow_untrusted)?;
                     Ok((candidate, sig_info))
                 })
                 .await
