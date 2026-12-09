@@ -1,0 +1,82 @@
+# Upstream 3.7.1 integration status
+
+## Integration branch
+
+- Repository: `TheerasakPing/HGhub`
+- Upstream: `zxsos/HGhubX`
+- Integration branch: `integration/upstream-3.7.1`
+- Base commit: `fece7bc40b623dabb43b3edc8ac63f1fe63ad851`
+- Base commit message: `chore(release): prepare 3.7.1 and tv-3.7.1`
+- Fork `main` is intentionally unchanged.
+- No changes are pushed to the upstream repository.
+
+## Ported in this branch
+
+### Thai semantic language pack
+
+- Path: `i18n/packs/th.json`
+- Version: `1.0.1`
+- Author: `@TheerasakPing`
+- Source catalog: 2,359 keys
+- Thai translations: 2,218 keys
+- Coverage: 93% (the runtime fallback for missing non-Chinese translations is English)
+- Missing keys: 147
+- Historical extra keys: 6 (within the upstream compatibility allowance)
+- Placeholder mismatches: 0
+- Invalid semantic keys: 0
+- Empty values: 0
+- CJK characters in Thai values: 0
+
+The upstream Thai pack was already present at version 1.0.0. This port preserves the fork's seven custom safety-limit translations rather than overwriting them with upstream wording. The seven retained limits cover source-file size, LAN body size, LAN sync data size, LAN transfer size, source-code size, source size and subscription size.
+
+Preflight checks above were run against the upstream 3.7.1 base catalog. The repository's full `pnpm i18n:check th` command and UI runtime preview have not yet been run in this integration environment.
+
+## Not yet ported — requires compatibility work
+
+### Keychain / secure credential storage
+
+The old fork branch `feat/source-center-trust` contains a Keychain implementation, but its session store is based on an older layout. Upstream 3.7.1 has since changed session persistence and source-origin trust logic. Do not replace `src-tauri/src/session.rs` wholesale.
+
+Required port:
+1. Add the pinned `tauri-plugin-keyring-store` dependency and compatible lockfile entry.
+2. Add a credential-store abstraction to the current session store.
+3. Keep `session.json` schema v2 readable; migrate tokens only after a successful secure-store write.
+4. Keep per-source and per-origin credential scoping.
+5. Preserve upstream origin-trust checks and fail-closed behavior.
+6. Add platform-specific fallback behavior and migration tests.
+7. Wire plugin initialization and graceful shutdown without removing current Tauri setup.
+
+### Source Center / Trusted Publisher
+
+The old fork implementation predates the upstream 3.7.1 source subsystem. Its `source/store.rs`, `source/commands.rs`, `source/manifest.rs` and `SourceManager.tsx` must not be copied over the newer implementation.
+
+Required port:
+1. Map trusted-publisher records onto the current source registry/store schema.
+2. Port Ed25519 verification as an additive verifier, preserving current package validation and source lifecycle.
+3. Add trusted-publisher commands to the current command registry.
+4. Integrate the Source Center UI into the current settings/source manager layout.
+5. Add tests for trust, revocation, key rotation, unsigned packages and invalid signatures.
+6. Keep the default policy fail-closed; no empty trusted-key list may be described as signature verification being enabled.
+
+### Android / updater
+
+- Keep the fork repository as the update source.
+- Keep package identifier `com.hghubx.app` unless a deliberate migration is approved.
+- Do not replace the signing identity with an ephemeral key for upgrade releases.
+- Review Android versionCode/versionName and release workflows together.
+- Validate APK signature, package ID, ABI and install/upgrade behavior separately.
+
+## Merge gates
+
+- [ ] Install dependencies with frozen lockfile
+- [ ] Frontend typecheck and build
+- [ ] Rust format, clippy and tests
+- [ ] `pnpm i18n:check th`
+- [ ] Thai UI preview and manual terminology review
+- [ ] Source plugin regression tests
+- [ ] Keychain migration tests, including interrupted migration
+- [ ] Android ARM64 build and signature verification
+- [ ] Existing user data/session preservation test
+- [ ] Draft PR review in this fork only
+
+Do not merge this branch into `main` or publish a release until all applicable gates pass.
