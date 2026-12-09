@@ -34,10 +34,15 @@ pub(crate) fn verify_package_with_trusted_publishers(
     allow_untrusted: bool,
 ) -> Result<verify::SignatureInfo, String> {
     let records = STORE.trusted_publishers();
-    let owned_keys: Vec<(String, String)> = records
-        .into_iter()
-        .map(|record| (record.publisher_id, record.public_key))
+    let mut owned_keys: Vec<(String, String)> = verify::TRUSTED_KEYS
+        .iter()
+        .map(|(id, key)| ((*id).to_string(), (*key).to_string()))
         .collect();
+    owned_keys.extend(
+        records
+            .into_iter()
+            .map(|record| (record.publisher_id, record.public_key)),
+    );
     let key_refs: Vec<(&str, &str)> = owned_keys
         .iter()
         .map(|(id, key)| (id.as_str(), key.as_str()))
