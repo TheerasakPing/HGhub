@@ -1525,6 +1525,7 @@ mod store_account_hydration_tests {
         let store = SourceStore::new();
         store.bind(&dir);
         let snap = store.snapshot();
+        assert!(store.trusted_publishers().is_empty(), "legacy registry should default to no trusted publishers");
         assert_eq!(snap.sources.len(), 1);
         let hydrated = snap.sources[0]
             .account
@@ -1532,6 +1533,60 @@ mod store_account_hydration_tests {
             .expect("bind() should hydrate missing account config from package.json");
         assert_eq!(hydrated.register.as_ref().and_then(|r| r.enabled), Some(false));
         assert_eq!(hydrated.features.as_ref().and_then(|f| f.favorites), Some(false));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trusted_publishers_validate_deduplicate_persist_and_remove() {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use base64::Engine;
+
+        let dir = std::env::temp_dir().join(format!(
+            "hghubx-trusted-publishers-{}-{}",
+            std::process::id(),
+            unix_secs()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let store = SourceStore::new();
+        store.bind(&dir);
+        let key = URL_SAFE_NO_PAD.encode([7u8; 32]);
+
+        assert!(store.add_trusted_publisher(
+            "publisher.test".into(),
+            "Test Publisher".into(),
+            "not-base64!".into(),
+        ).is_err());
+        assert!(store.add_trusted_publisher(
+            "publisher.test".into(),
+            "Test Publisher".into(),
+            URL_SAFE_NO_PAD.encode([1u8; 31]),
+        ).is_err());
+
+        let added = store.add_trusted_publisher(
+            "publisher.test".into(),
+            "Test Publisher".into(),
+            key.clone(),
+        ).unwrap();
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].fingerprint, super::super::verify::key_fingerprint(&[7u8; 32]));
+        assert!(store.add_trusted_publisher(
+            "publisher.test".into(),
+            "Duplicate ID".into(),
+            URL_SAFE_NO_PAD.encode([8u8; 32]),
+        ).is_err());
+        assert!(store.add_trusted_publisher(
+            "publisher.other".into(),
+            "Duplicate Key".into(),
+            key,
+        ).is_err());
+
+        let reloaded = SourceStore::new();
+        reloaded.bind(&dir);
+        assert_eq!(reloaded.trusted_publishers(), added);
+        let removed = reloaded.remove_trusted_publisher("publisher.test").unwrap();
+        assert!(removed.is_empty());
+        assert!(reloaded.remove_trusted_publisher("publisher.test").is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }
