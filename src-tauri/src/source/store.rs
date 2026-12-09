@@ -85,7 +85,21 @@ struct RegistryFile {
     active_source_id: Option<String>,
     #[serde(default = "default_allow_untrusted")]
     allow_untrusted: bool,
+    #[serde(default)]
+    trusted_publishers: Vec<TrustedPublisherRecord>,
     records: HashMap<String, StoredRecord>,
+}
+
+/// Explicitly trusted Ed25519 publisher key, persisted in the source registry.
+/// The public key is public material; private signing keys must never be stored here.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustedPublisherRecord {
+    pub publisher_id: String,
+    pub display_name: String,
+    pub public_key: String,
+    pub fingerprint: String,
+    pub added_at: u64,
 }
 
 impl Default for RegistryFile {
@@ -93,6 +107,7 @@ impl Default for RegistryFile {
         Self {
             active_source_id: None,
             allow_untrusted: true,
+            trusted_publishers: Vec::new(),
             records: HashMap::new(),
         }
     }
@@ -432,6 +447,81 @@ impl SourceStore {
             allow_untrusted: g.registry.allow_untrusted,
             sources,
         }
+    }
+
+    pub fn trusted_publishers(&self) -> Vec<TrustedPublisherRecord> {
+        self.state
+            .inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .registry
+            .trusted_publishers
+            .clone()
+    }
+
+    /// Add an explicit publisher trust key. Fingerprints are always derived from
+    /// the decoded 32-byte Ed25519 key; callers cannot choose or spoof them.
+    pub fn add_trusted_publisher(
+        &self,
+        publisher_id: String,
+        display_name: String,
+        public_key: String,
+    ) -> Result<Vec<TrustedPublisherRecord>, String> {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use base64::Engine;
+
+        let publisher_id = publisher_id.trim().to_string();
+        let display_name = display_name.trim().to_string();
+        let public_key = public_key.trim().to_string();
+        if publisher_id.is_empty()
+            || publisher_id.len() > 128
+            || !publisher_id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            || display_name.is_empty()
+            || display_name.len() > 160
+        {
+            return Err("Invalid trusted publisher identity".into());
+        }
+        let raw = URL_SAFE_NO_PAD
+            .decode(public_key.as_bytes())
+            .map_err(|_| "Invalid Ed25519 public key encoding".to_string())?;
+        if raw.len() != 32 {
+            return Err("Ed25519 public key must be exactly 32 bytes".into());
+        }
+        let fingerprint = super::verify::key_fingerprint(&raw);
+        let mut g = self.state.inner.write().unwrap_or_else(|e| e.into_inner());
+        if g.registry.trusted_publishers.iter().any(|item| {
+            item.publisher_id == publisher_id || item.fingerprint == fingerprint
+        }) {
+            return Err("Trusted publisher ID or key already exists".into());
+        }
+        g.registry.trusted_publishers.push(TrustedPublisherRecord {
+            publisher_id,
+            display_name,
+            public_key,
+            fingerprint,
+            added_at: unix_secs(),
+        });
+        g.registry.trusted_publishers.sort_by(|a, b| a.publisher_id.cmp(&b.publisher_id));
+        Self::save_registry(&g)?;
+        Ok(g.registry.trusted_publishers.clone())
+    }
+
+    pub fn remove_trusted_publisher(
+        &self,
+        publisher_id: &str,
+    ) -> Result<Vec<TrustedPublisherRecord>, String> {
+        let id = publisher_id.trim();
+        if id.is_empty() {
+            return Err("Trusted publisher ID is required".into());
+        }
+        let mut g = self.state.inner.write().unwrap_or_else(|e| e.into_inner());
+        let before = g.registry.trusted_publishers.len();
+        g.registry.trusted_publishers.retain(|item| item.publisher_id != id);
+        if g.registry.trusted_publishers.len() == before {
+            return Err("Trusted publisher not found".into());
+        }
+        Self::save_registry(&g)?;
+        Ok(g.registry.trusted_publishers.clone())
     }
 
     pub fn allow_untrusted(&self) -> bool {
