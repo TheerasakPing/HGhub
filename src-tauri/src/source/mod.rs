@@ -27,6 +27,24 @@ use store::SourceStore;
 static STORE: Lazy<Arc<SourceStore>> = Lazy::new(|| Arc::new(SourceStore::new()));
 static PEER_STORE: Lazy<Arc<PeerStore>> = Lazy::new(|| Arc::new(PeerStore::new()));
 
+/// Verify source packages against both the static upstream trust set and
+/// publisher keys explicitly approved by the user in the local source registry.
+pub(crate) fn verify_package_with_trusted_publishers(
+    pkg: &manifest::SourcePackage,
+    allow_untrusted: bool,
+) -> Result<verify::SignatureInfo, String> {
+    let records = STORE.trusted_publishers();
+    let owned_keys: Vec<(String, String)> = records
+        .into_iter()
+        .map(|record| (record.publisher_id, record.public_key))
+        .collect();
+    let key_refs: Vec<(&str, &str)> = owned_keys
+        .iter()
+        .map(|(id, key)| (id.as_str(), key.as_str()))
+        .collect();
+    verify::verify_package_with_keys(pkg, allow_untrusted, &key_refs)
+}
+
 pub(crate) fn store_arc() -> Arc<SourceStore> {
     Arc::clone(&STORE)
 }
