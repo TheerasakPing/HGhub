@@ -1,0 +1,2 @@
+Temporary CI trigger for the fork-owned integration/upstream-3.7.1 branch.
+This branch is only for validation; it must not be merged into main or upstream.
