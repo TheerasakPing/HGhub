@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Real Settings + App i18n regression in Chromium (mocked Tauri IPC, no upstream network):
-//   1. Default locale is zh-CN (ignores navigator.language).
+//   1. First launch defaults to Thai (ignores navigator.language) and waits for the Thai bundle before rendering.
 //   2. Desktop: switching to 繁體中文 / English updates UI and persists across reloads.
-//   3. Android first-run agreement exposes a language picker before consent; ไทย / English
-//      update the agreement and persist without accepting it.
-//   4. Android mobile Settings exposes General, switches ไทย / English, and persists after reload.
+//   3. Android first-run agreement starts in Thai, exposes a language picker before consent,
+//      and persists a user-selected language without accepting the agreement.
+//   4. Android mobile Settings starts in Thai, exposes General, and persists a selected language.
 //   5. Switching back to 简体中文 restores Simplified Chinese cleanly.
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
@@ -48,14 +48,14 @@ try {
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   await page.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
 
-  // 1. Default locale is zh-CN
-  await page.getByRole("button", { name: "设置", exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
+  // 1. First launch defaults to Thai even when the browser/system locale differs.
+  await page.getByRole("button", { name: "การตั้งค่า", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "th");
   assert.equal(await page.evaluate(() => localStorage.getItem("hghubx_locale")), null);
 
   // Switch languages within the same General section across reloads.
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page.getByRole("heading", { name: "设置", exact: true }).waitFor();
+  await page.getByRole("button", { name: "การตั้งค่า", exact: true }).click();
+  await page.getByRole("heading", { name: "การตั้งค่า", exact: true }).waitFor();
   const generalBtn = page.locator("#settings-title-general");
   if ((await generalBtn.getAttribute("aria-expanded")) !== "true") await generalBtn.click();
 
@@ -114,17 +114,13 @@ try {
   const agreementPage = await agreementContext.newPage();
   await agreementPage.goto(origin, { waitUntil: "domcontentloaded" });
   await agreementPage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
-  await agreementPage.getByRole("heading", { name: "使用条款与免责声明", exact: true }).waitFor();
-  const agreementLanguage = agreementPage.locator(".hg-agreement-language select");
-  assert.equal(await agreementLanguage.inputValue(), "zh-CN");
-  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_usage_agreement")), null);
-
-  await agreementLanguage.selectOption("th");
-  await agreementPage.waitForFunction(() => document.documentElement.lang === "th");
   await agreementPage.getByRole("heading", { name: "ข้อกำหนดการใช้งานและข้อจำกัดความรับผิด", exact: true }).waitFor();
+  const agreementLanguage = agreementPage.locator(".hg-agreement-language select");
+  assert.equal(await agreementLanguage.inputValue(), "th");
+  assert.equal(await agreementPage.evaluate(() => document.documentElement.lang), "th");
   assert.match(await agreementPage.locator(".hg-agreement-text").innerText(), /คุณต้องมีอายุอย่างน้อย 18 ปี/);
-  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_locale")), "th");
-  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_usage_agreement")), null, "Language selection must not accept the agreement");
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_locale")), null, "Thai is the default and need not be persisted");
+  assert.equal(await agreementPage.evaluate(() => localStorage.getItem("hghubx_usage_agreement")), null);
 
   await agreementPage.reload({ waitUntil: "domcontentloaded" });
   await agreementPage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
@@ -165,21 +161,18 @@ try {
   const mobilePage = await mobileContext.newPage();
   await mobilePage.goto(origin, { waitUntil: "domcontentloaded" });
   await mobilePage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
-  await mobilePage.locator(".ios-mobile-nav").getByRole("button", { name: "我的", exact: true }).click();
-  const mobileSettingsButton = mobilePage.locator('[aria-label="设置"]');
+  assert.equal(await mobilePage.evaluate(() => document.documentElement.lang), "th");
+  assert.equal(await mobilePage.evaluate(() => localStorage.getItem("hghubx_locale")), null);
+  await mobilePage.locator(".ios-mobile-nav").getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  const mobileSettingsButton = mobilePage.locator('[aria-label="การตั้งค่า"]');
   await mobileSettingsButton.waitFor();
   await mobileSettingsButton.click();
-  await mobilePage.getByRole("heading", { name: "设置", exact: true }).waitFor();
+  await mobilePage.getByRole("heading", { name: "การตั้งค่า", exact: true }).waitFor();
   const mobileGeneral = mobilePage.locator("#settings-title-general");
   assert.equal(await mobileGeneral.getAttribute("aria-expanded"), "true", "Android Settings must expose General by default");
+  assert.equal(await mobilePage.getByRole("button", { name: "ไทย", exact: true }).getAttribute("aria-pressed"), "true");
 
-  // Switch to Thai and verify the live UI + persisted locale.
-  await mobilePage.getByRole("button", { name: "ไทย", exact: true }).click();
-  await mobilePage.waitForFunction(() => document.documentElement.lang === "th");
-  await mobilePage.getByRole("heading", { name: "การตั้งค่า", exact: true }).waitFor();
-  assert.equal(await mobilePage.evaluate(() => localStorage.getItem("hghubx_locale")), "th");
-
-  // Reload, re-enter Settings through the translated Android navigation, and verify Thai persists.
+  // Reload and verify Thai is still the default without writing a user preference.
   await mobilePage.reload({ waitUntil: "domcontentloaded" });
   await mobilePage.locator(".hg-launch").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   await mobilePage.waitForFunction(() => document.documentElement.lang === "th");

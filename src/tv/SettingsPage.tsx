@@ -213,7 +213,7 @@ export default function SettingsPage({ requestedGroup }: { requestedGroup?: { gr
       </>}
       {group==="画面边距"&&<><p>{tr("背景和视频始终铺满屏幕。边距只作用于文字与控件。")}</p>{([["horizontal",N_("左右")],["top",N_("顶部")],["bottom",N_("底部")]] as const).map(([key,label])=>{const labelText=tr(label);return <div className="tv-setting-row" data-tv-region={`margin-${key}`} key={key}><span>{labelText} {display[key]}%</span><button data-tv-focus={`margin-${key}-minus`} disabled={display[key]<=0} aria-label={tr("减少{0}边距",labelText)} onClick={()=>{if(!setTvDisplay({...display,[key]:display[key]-1}))setMessage(tr("边距已生效，保存失败，请重试"));}}>−</button><button data-tv-focus={`margin-${key}-plus`} disabled={display[key]>=12} aria-label={tr("增加{0}边距",labelText)} onClick={()=>{if(!setTvDisplay({...display,[key]:display[key]+1}))setMessage(tr("边距已生效，保存失败，请重试"));}}>＋</button></div>;})}<button data-tv-focus="margin-reset" onClick={()=>{if(!setTvDisplay({horizontal:3,top:3,bottom:3}))setMessage(tr("边距已生效，保存失败，请重试"));}}>{tr("恢复 3% 边距")}</button></>}
       {group==="语言"&&<>
-        <p>{tr("默认简体中文；切换后立即生效")}</p>
+        <p>{tr("首次启动默认泰语；切换后立即生效")}</p>
         <div className="tv-options" data-tv-region="locale-options" role="radiogroup" aria-label={tr("界面语言")}>
           {LOCALE_OPTIONS.map((option) => (
             <button

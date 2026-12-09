@@ -14,7 +14,7 @@ import TvApp from "./TvApp";
 import "./tv.css";
 installRemoteController();
 installTvDisplay();
-void initLocale();
+
 document.documentElement.classList.remove("theme-light");
 installPlaybackPageEvents();
 installGlobalErrorListeners();
@@ -34,4 +34,9 @@ function TvStartup(){
     </TvErrorBoundary>
   );
 }
-createRoot(document.getElementById("root")!).render(<TvStartup/>);
+// 等待首次语言包加载完成后再挂载 TV UI，避免启动首帧闪现简体中文。
+void initLocale().catch((error) => {
+  console.error("HGhubX TV locale initialization failed; continuing with the default locale.", error);
+}).then(() => {
+  createRoot(document.getElementById("root")!).render(<TvStartup/>);
+});

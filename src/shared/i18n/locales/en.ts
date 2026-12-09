@@ -780,7 +780,7 @@ const en: Record<string, string> = {
   "高清播不了，已切回标准": "HD playback failed; switched back to standard",
   "默认开启，每次启动均静音；关闭后记住上次静音状态。下次启动生效。": "Enabled by default so every launch starts muted; when off, remembers last mute state on next launch.",
   "为外部内容和网络请求提供额外保护": "Adds protection for external content and network requests",
-  "默认简体中文；切换后立即生效": "Simplified Chinese by default; switches take effect immediately",
+  "首次启动默认泰语；切换后立即生效": "Thai is the first-run default; language changes apply immediately",
   "，或将此内容移出收藏": ", or remove this item from Favorites",
   "；已保留上次榜单": "; previous rankings retained",
   "画面颜色会轻微扩散到黑边，关闭可省电": "Softly extends video colors into black bars; turn off to save battery",
