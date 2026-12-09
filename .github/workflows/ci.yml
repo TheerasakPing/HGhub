@@ -8,7 +8,7 @@ run-name: "CI · ${{ github.event_name == 'pull_request' && format('PR #{0}', gi
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "integration/**"]
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:
