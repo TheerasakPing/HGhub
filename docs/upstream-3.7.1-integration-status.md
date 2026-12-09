@@ -80,3 +80,20 @@ Required port:
 - [ ] Draft PR review in this fork only
 
 Do not merge this branch into `main` or publish a release until all applicable gates pass.
+
+
+## Selective fork ports (2026-12-09)
+
+### Trusted Publisher backend — implemented, not yet runtime-validated
+
+- Extended the current source registry with a trustedPublishers collection using serde(default); older registry files load with an empty trust list.
+- Added validation for publisher IDs, display names, URL-safe base64 Ed25519 public keys (exactly 32 bytes), derived fingerprints, and duplicate IDs/fingerprints.
+- Added local add/list/remove Tauri commands and registered them in the invoke handler.
+- Routed all eight source-package verification call sites through the current verifier with the built-in key set plus explicitly approved local publisher keys.
+- Added tests for legacy registry compatibility, invalid key material, duplicate IDs/keys, persistence, and removal.
+- The UI has not yet been connected to these commands. Do not describe this feature as user-accessible until the Source Center UI is implemented.
+- Rust formatting, compilation, and tests have not been run in this connector-only pass; CI currently reports no workflow runs for this branch.
+
+### Keychain migration — not yet ported
+
+The old feat/source-center-trust session implementation is not compatible with the current multi-source session.json v2 model and its ordered persistence queue. Do not replace session.rs wholesale. The next port must add a credential backend keyed by (source_id, normalized_origin), migrate plaintext tokens only after successful secure-store writes, preserve fail-closed origin isolation, and test keychain-unavailable/interrupted migration behavior. Cargo.lock generation and platform support must be validated before enabling the plugin.
