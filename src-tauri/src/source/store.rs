@@ -488,6 +488,18 @@ impl SourceStore {
             return Err("Ed25519 public key must be exactly 32 bytes".into());
         }
         let fingerprint = super::verify::key_fingerprint(&raw);
+        if super::verify::TRUSTED_KEYS.iter().any(|(id, encoded)| {
+            *id == publisher_id || {
+                use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+                use base64::Engine;
+                URL_SAFE_NO_PAD
+                    .decode(encoded.as_bytes())
+                    .ok()
+                    .is_some_and(|trusted| super::verify::key_fingerprint(&trusted) == fingerprint)
+            }
+        }) {
+            return Err("Publisher ID or key conflicts with a built-in trusted publisher".into());
+        }
         let mut g = self.state.inner.write().unwrap_or_else(|e| e.into_inner());
         if g.registry.trusted_publishers.iter().any(|item| {
             item.publisher_id == publisher_id || item.fingerprint == fingerprint
