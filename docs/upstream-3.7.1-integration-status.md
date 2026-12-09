@@ -97,3 +97,15 @@ Do not merge this branch into `main` or publish a release until all applicable g
 ### Keychain migration — not yet ported
 
 The old feat/source-center-trust session implementation is not compatible with the current multi-source session.json v2 model and its ordered persistence queue. Do not replace session.rs wholesale. The next port must add a credential backend keyed by (source_id, normalized_origin), migrate plaintext tokens only after successful secure-store writes, preserve fail-closed origin isolation, and test keychain-unavailable/interrupted migration behavior. Cargo.lock generation and platform support must be validated before enabling the plugin.
+
+
+### Validation execution blocker
+
+- CI workflow push trigger now includes `integration/**` in this branch.
+- GitHub Actions did not create a run for the integration branch push or the temporary validation pull requests. No check run or commit status was returned for the validation head SHA.
+- The local Desktop Commander workspace is currently denied by the workspace trusted-root policy, so local Cargo/Node commands cannot be executed from this session.
+- Consequently, no Rust compile/test, frontend build, or smoke test is claimed as passing. Re-enable the repository workspace under Projects or restore an Actions trigger before treating this integration as validated.
+
+### Trust-root note
+
+- Upstream 3.7.1 currently declares `TRUSTED_KEYS` as an empty slice. The new local Trusted Publisher keys therefore provide the only configured trusted publisher keys until upstream ships built-in keys; the verifier still checks package signatures and integrity using the current upstream implementation.
